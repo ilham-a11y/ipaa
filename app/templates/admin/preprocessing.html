@@ -1,0 +1,234 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Preprocessing — Admin{% endblock %}
+{% block page_title %}Preprocessing{% endblock %}
+
+{% block admin_content %}
+
+{% if not dataset %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+  <svg class="mt-0.5 shrink-0 text-warning-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="currentColor"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-warning-700 dark:text-warning-400">Belum ada dataset</p>
+    <p class="text-xs text-warning-600 dark:text-warning-500">Upload CSV mentah terlebih dahulu di menu <a href="{{ url_for('admin.kelola') }}" class="font-bold underline">Kelola Data</a>.</p>
+  </div>
+</div>
+
+{% else %}
+
+{# ── Info Tahapan ── #}
+<div class="mb-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+  <div class="mb-4 text-xs font-bold uppercase tracking-wider text-brand-500 dark:text-brand-400">Tahap 02 — Preprocessing</div>
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    {% for num, judul, desc, color in [
+      ('01', 'Cleaning', 'Lowercase, hapus mention (@), hashtag (#), RT, URL, dan karakter non-alfanumerik', 'blue-light'),
+      ('02', 'Normalisasi Slang', 'Konversi kata slang dan singkatan ke bentuk baku menggunakan kamus Bone', 'brand'),
+      ('03', 'Stopword Removal', 'Hapus kata umum tidak bermakna menggunakan kamus Sastrawi (Bahasa Indonesia)', 'warning'),
+    ] %}
+    <div class="rounded-xl border border-gray-100 bg-gray-25 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+      <div class="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-{{ color }}-500">
+        <span class="text-[10px] font-extrabold text-white">{{ num }}</span>
+      </div>
+      <p class="mb-1 text-xs font-bold text-gray-700 dark:text-gray-300">{{ judul }}</p>
+      <p class="text-[10px] leading-relaxed text-gray-400 dark:text-gray-500">{{ desc }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{# ── Stat Cards ── #}
+<div class="mb-5 grid grid-cols-3 gap-3">
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Data</div>
+    <div class="text-2xl font-extrabold text-gray-800 dark:text-white/90">{{ '{:,}'.format(stats.total) }}</div>
+  </div>
+  <div class="rounded-xl border border-success-200 bg-success-50 p-4 dark:border-success-500/30 dark:bg-success-500/10">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-success-600 dark:text-success-400">Sudah Diproses</div>
+    <div class="text-2xl font-extrabold text-success-600 dark:text-success-400">{{ '{:,}'.format(stats.sudah) }}</div>
+  </div>
+  <div class="rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-warning-600 dark:text-warning-400">Belum Diproses</div>
+    <div class="text-2xl font-extrabold text-warning-600 dark:text-warning-400">{{ '{:,}'.format(stats.belum) }}</div>
+  </div>
+</div>
+
+{# ── Tombol Jalankan ── #}
+<div class="mb-5 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+  <div class="flex items-center justify-between">
+    <div>
+      <p class="text-sm font-semibold text-gray-800 dark:text-white/90">
+        {% if dataset.sudah_preprocessed %}Preprocessing sudah dijalankan{% else %}Siap dijalankan{% endif %}
+      </p>
+      <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
+        {% if dataset.sudah_preprocessed %}Preprocessing sudah selesai. Kamu bisa jalankan ulang jika ada perubahan data.
+        {% else %}Klik tombol untuk memulai preprocessing {{ '{:,}'.format(stats.total) }} data.{% endif %}
+      </p>
+    </div>
+    <form method="POST" action="{{ url_for('admin.preprocessing_jalankan') }}">
+      <button type="submit" {% if stats.total == 0 %}disabled{% endif %}
+              class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M16 3v4h-4M16 3A8 8 0 1 1 8.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {% if dataset.sudah_preprocessed %}Jalankan Ulang{% else %}Mulai Preprocessing{% endif %}
+      </button>
+    </form>
+  </div>
+
+  {% if stats.total > 0 %}
+  <div class="mt-4">
+    <div class="mb-1 flex items-center justify-between text-[11px] text-gray-400">
+      <span id="progressLabel">Progress</span>
+      <span id="progressCount">{{ stats.sudah }}/{{ stats.total }}</span>
+    </div>
+    <div class="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+      <div id="progressBar" class="h-full rounded-full bg-brand-500 transition-all duration-500"
+           style="width:{{ (stats.sudah / stats.total * 100)|round(1) if stats.total else 0 }}%;"></div>
+    </div>
+    <p id="progressSub" class="mt-1.5 text-[10px] text-gray-400 dark:text-gray-500"></p>
+  </div>
+  {% endif %}
+</div>
+
+{# ── Filter + Tabel Data ── #}
+{% if items %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+    Hasil Preprocessing
+    <span class="ml-1 text-xs font-normal text-gray-400">({{ items.total }} data)</span>
+  </p>
+
+</div>
+
+<div class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+  <div class="overflow-x-auto">
+    <table class="w-full text-xs">
+      <thead>
+        <tr class="border-b border-gray-100 bg-gray-25 dark:border-gray-800 dark:bg-gray-800/50">
+          <th class="w-10 px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+          <th class="px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Teks Asli</th>
+          <th class="w-[28%] px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Setelah Cleaning</th>
+          <th class="w-[28%] px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Setelah Normalisasi + Stopword</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+        {% for item in items.items %}
+        <tr class="hover:bg-gray-25 dark:hover:bg-gray-800/40">
+          <td class="px-4 py-3 text-gray-400 dark:text-gray-500">{{ (items.page - 1) * 10 + loop.index }}</td>
+          <td class="px-4 py-3">
+            <p class="line-clamp-2 leading-relaxed text-gray-700 dark:text-gray-300">{{ item.teks_asli }}</p>
+          </td>
+          <td class="px-4 py-3">
+            {% if item.teks_clean %}
+            <p class="line-clamp-2 leading-relaxed text-gray-600 dark:text-gray-400">{{ item.teks_clean }}</p>
+            {% else %}
+            <span class="italic text-gray-300 dark:text-gray-600">–</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            {% if item.teks_preprocessed %}
+            <p class="line-clamp-2 leading-relaxed text-gray-600 dark:text-gray-400">{{ item.teks_preprocessed }}</p>
+            {% else %}
+            <span class="inline-flex items-center rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-semibold text-warning-600 dark:bg-warning-500/15 dark:text-warning-400">Teks kosong</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {# Pagination #}
+  {% if items.pages > 1 %}
+  <div class="flex items-center justify-between border-t border-gray-100 px-4 py-3 dark:border-gray-800">
+    <span class="text-xs text-gray-400 dark:text-gray-500">
+      {{ (items.page-1)*10+1 }}–{{ [items.page*10, items.total]|min }} dari {{ '{:,}'.format(items.total) }} data
+    </span>
+    <div class="flex gap-1">
+      <a href="{{ url_for('admin.preprocessing', page=items.prev_num) if items.has_prev else '#' }}"
+         class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' if items.has_prev else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800' }}">‹</a>
+      {% for p in items.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+        {% if p %}
+          <a href="{{ url_for('admin.preprocessing', page=p) }}"
+             class="flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold transition
+                    {{ 'bg-brand-500 border-brand-500 text-white' if p == items.page else 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' }}">{{ p }}</a>
+        {% else %}
+          <span class="flex h-8 w-8 items-center justify-center text-xs text-gray-300">…</span>
+        {% endif %}
+      {% endfor %}
+      <a href="{{ url_for('admin.preprocessing', page=items.next_num) if items.has_next else '#' }}"
+         class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' if items.has_next else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800' }}">›</a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ── Lanjut ke Pelabelan ── #}
+{% if dataset.sudah_preprocessed %}
+<div class="mt-5 flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+  <div>
+    <p class="text-sm font-semibold text-brand-700 dark:text-brand-300">Preprocessing selesai!</p>
+    <p class="text-xs text-brand-600 dark:text-brand-400">Lanjutkan ke tahap berikutnya: Pelabelan IndoBERT.</p>
+  </div>
+  <a href="{{ url_for('admin.pelabelan') }}"
+     class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-xs font-bold text-white hover:bg-brand-600">
+    Lanjut ke Pelabelan
+    <svg width="12" height="12" viewBox="0 0 20 20" fill="none"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if dataset %}
+<script>
+(function () {
+  const datasetId    = {{ dataset.id }};
+  const progressBar  = document.getElementById('progressBar');
+  const progressLabel = document.getElementById('progressLabel');
+  const progressCount = document.getElementById('progressCount');
+  const progressSub   = document.getElementById('progressSub');
+  let pollTimer = null;
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  async function poll() {
+    try {
+      const res  = await fetch(`/admin/api/preprocessing-progress/${datasetId}`);
+      const data = await res.json();
+      if (!progressBar) return;
+      progressBar.style.width   = data.pct + '%';
+      progressCount.textContent = data.sudah + '/' + data.total;
+      if (data.status === 'running') {
+        progressLabel.textContent = `Memproses... (${data.pct}%)`;
+        if (progressSub) progressSub.textContent = 'Preprocessing berjalan di background.';
+      } else if (data.status === 'selesai') {
+        progressBar.style.width   = '100%';
+        progressLabel.textContent = '✓ Preprocessing selesai!';
+        if (progressSub) progressSub.textContent = '';
+        stopPolling();
+        setTimeout(() => location.reload(), 1500);
+      } else if (data.status === 'gagal') {
+        if (progressSub) progressSub.textContent = '✗ Gagal: ' + (data.error || '');
+        stopPolling();
+      }
+    } catch (e) {}
+  }
+
+  (async function init() {
+    try {
+      const res  = await fetch(`/admin/api/preprocessing-progress/${datasetId}`);
+      const data = await res.json();
+      if (data.status === 'running') {
+        pollTimer = setInterval(poll, 2000);
+      }
+    } catch (e) {}
+  })();
+})();
+</script>
+{% endif %}
+{% endblock %}

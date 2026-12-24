@@ -1,0 +1,61 @@
+<!-- Toast container — notifikasi flash untuk halaman user -->
+<div
+  x-data="{
+    toasts: [
+      {% for cat, msg in get_flashed_messages(with_categories=true) %}
+      { id: {{ loop.index }}, cat: '{{ cat }}', msg: {{ msg | tojson | forceescape }}, show: true },
+      {% endfor %}
+    ]
+  }"
+  class="fixed top-5 right-5 z-99999 flex w-full max-w-sm flex-col gap-3"
+>
+  <template x-for="toast in toasts" :key="toast.id">
+    <div
+      x-show="toast.show"
+      x-init="setTimeout(() => toast.show = false, 4500)"
+      x-transition:enter="transition ease-out duration-300"
+      x-transition:enter-start="opacity-0 translate-x-4"
+      x-transition:enter-end="opacity-100 translate-x-0"
+      x-transition:leave="transition ease-in duration-300"
+      x-transition:leave-start="opacity-100"
+      x-transition:leave-end="opacity-0"
+      class="shadow-theme-lg flex items-start gap-3 rounded-xl border p-4"
+      :class="{
+        'bg-success-50 border-success-200 dark:bg-success-500/15 dark:border-success-500/30': toast.cat === 'success',
+        'bg-error-50 border-error-200 dark:bg-error-500/15 dark:border-error-500/30': toast.cat === 'danger' || toast.cat === 'error',
+        'bg-warning-50 border-warning-200 dark:bg-warning-500/15 dark:border-warning-500/30': toast.cat === 'warning',
+        'bg-blue-light-50 border-blue-light-200 dark:bg-blue-light-500/15 dark:border-blue-light-500/30': !['success','danger','error','warning'].includes(toast.cat)
+      }"
+    >
+      <div class="mt-0.5 shrink-0">
+        <svg x-show="toast.cat === 'success'" width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66Zm3.86-10.2a.75.75 0 0 0-1.13-.98l-3.4 3.93-1.55-1.55a.75.75 0 0 0-1.06 1.06l2.15 2.15a.75.75 0 0 0 1.1-.04l3.9-4.57Z" fill="#039855"/>
+        </svg>
+        <svg x-show="toast.cat === 'danger' || toast.cat === 'error'" width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.75.75 0 0 1 .75.75v3.96a.75.75 0 0 1-1.5 0V7.21a.75.75 0 0 1 .75-.75Zm.01 6.95a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Z" fill="#D92D20"/>
+        </svg>
+        <svg x-show="toast.cat === 'warning'" width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="#DC6803"/>
+        </svg>
+        <svg x-show="!['success','danger','error','warning'].includes(toast.cat)" width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Zm0 3.7a.75.75 0 0 1 .75.75v3.34a.75.75 0 0 1-1.5 0v-3.34a.75.75 0 0 1 .75-.75Z" fill="#0086C9"/>
+        </svg>
+      </div>
+
+      <p class="flex-1 text-sm font-medium leading-relaxed"
+         :class="{
+           'text-success-700 dark:text-success-400': toast.cat === 'success',
+           'text-error-700 dark:text-error-400': toast.cat === 'danger' || toast.cat === 'error',
+           'text-warning-700 dark:text-warning-400': toast.cat === 'warning',
+           'text-blue-light-700 dark:text-blue-light-400': !['success','danger','error','warning'].includes(toast.cat)
+         }"
+         x-text="toast.msg"></p>
+
+      <button @click="toast.show = false" class="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </template>
+</div>

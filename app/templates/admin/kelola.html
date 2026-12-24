@@ -1,0 +1,570 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Kelola Data — Admin{% endblock %}
+{% block page_title %}Kelola Data{% endblock %}
+
+{% block admin_content %}
+
+<div x-data="{
+  modalUpload: false,
+  modalTambah: false,
+  modalEdit: false,
+  modalHapus: false,
+  editId: null,
+  editTeks: '',
+  editUsername: '',
+  editTanggal: '',
+  bukaEdit(id, teks, username, tanggal) {
+    this.editId       = id;
+    this.editTeks     = teks;
+    this.editUsername = username;
+    this.editTanggal  = tanggal;
+    this.modalEdit    = true;
+  }
+}"
+@buka-edit.window="bukaEdit($event.detail.id, $event.detail.teks, $event.detail.username, $event.detail.tanggal)"
+>
+
+{# ── Info bar: tampil selalu, berubah sesuai status dataset ── #}
+{% if dataset %}
+<div class="mb-5 flex items-center gap-3 rounded-xl border border-{{ dataset.color_status }}-200 bg-{{ dataset.color_status }}-50 px-4 py-3 dark:border-{{ dataset.color_status }}-500/30 dark:bg-{{ dataset.color_status }}-500/10">
+  <span class="h-2 w-2 rounded-full bg-{{ dataset.color_status }}-500 shrink-0"></span>
+  <p class="text-xs text-{{ dataset.color_status }}-700 dark:text-{{ dataset.color_status }}-400">
+    Dataset aktif: <strong>{{ dataset.topik }}</strong> &middot; {{ '{:,}'.format(dataset.jumlah_data) }} data &middot; Status: {{ dataset.label_status }}
+  </p>
+</div>
+{% else %}
+<div class="mb-5 flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-25 px-4 py-3 dark:border-gray-700 dark:bg-gray-800/50">
+  <svg class="shrink-0 text-gray-400" width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 9v4M10 7h.01" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+  <p class="text-xs text-gray-500 dark:text-gray-400">
+    Belum ada dataset. Kamu bisa <button @click="modalTambah = true" class="font-semibold text-brand-500 hover:underline">tambah data manual</button> satu per satu, atau <button @click="modalUpload = true" class="font-semibold text-brand-500 hover:underline">upload CSV</button> sekaligus.
+  </p>
+</div>
+{% endif %}
+
+{# ── Header ── #}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-base font-bold text-gray-800 dark:text-white/90">
+      {% if dataset %}{{ dataset.topik }}{% else %}Kelola Data{% endif %}
+    </h2>
+    {% if dataset %}
+    <div class="mt-1 flex flex-wrap items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide
+        border-{{ dataset.color_status }}-200 bg-{{ dataset.color_status }}-50 text-{{ dataset.color_status }}-700
+        dark:border-{{ dataset.color_status }}-500/30 dark:bg-{{ dataset.color_status }}-500/15 dark:text-{{ dataset.color_status }}-400">
+        <span class="h-1.5 w-1.5 rounded-full bg-{{ dataset.color_status }}-500"></span>
+        {{ dataset.label_status }}
+      </span>
+      <span class="text-xs text-gray-400 dark:text-gray-500">{{ '{:,}'.format(dataset.jumlah_data) }} data · {{ dataset.nama_file }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {# ── Tombol Aksi ── #}
+  <div class="flex flex-wrap items-center gap-2">
+
+    {% if dataset and stats.total > 0 %}
+    <button @click="modalHapus = true"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-error-200 bg-error-50 px-3.5 py-2 text-xs font-semibold text-error-600 hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.5 8h6l.5-8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Hapus Semua
+    </button>
+    {% endif %}
+
+    <button @click="modalTambah = true"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Tambah Manual
+    </button>
+
+    <button @click="modalUpload = true"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-600 shadow-theme-xs">
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v8m0 0L4 6.5M7 9.5l3-3M2 11.5h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Upload CSV
+    </button>
+  </div>
+</div>
+
+{# ── Stat Cards ── #}
+{% if dataset and stats.total > 0 %}
+<div class="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-2">
+
+  {# Card: Total Data #}
+  <div class="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+    <div class="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand-500 to-brand-400"></div>
+    <div class="flex items-start justify-between">
+      <div>
+        <div class="mb-1 text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Total Data</div>
+        <div class="text-3xl font-bold text-brand-600 dark:text-brand-400">{{ '{:,}'.format(stats.total) }}</div>
+        <div class="mt-1 text-xs text-gray-400 dark:text-gray-500">baris komentar</div>
+      </div>
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 dark:bg-brand-500/15">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16894A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  {# Card: Jumlah Akun Unik #}
+  <div class="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+    <div class="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-blue-light-500 to-blue-light-400"></div>
+    <div class="flex items-start justify-between">
+      <div>
+        <div class="mb-1 text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Akun Unik</div>
+        <div class="text-3xl font-bold text-blue-light-600 dark:text-blue-light-400">{{ '{:,}'.format(stats.jumlah_akun) }}</div>
+        <div class="mt-1 text-xs text-gray-400 dark:text-gray-500">username berbeda</div>
+      </div>
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-light-50 dark:bg-blue-light-500/15">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endif %}
+
+{# ── Search ── #}
+<form method="GET" class="mb-4">
+  <div class="flex gap-2">
+    <div class="relative flex-1">
+      <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10 10l2.5 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <input type="text" name="cari" value="{{ cari }}" placeholder="Cari teks komentar..."
+             class="w-full rounded-lg border border-gray-200 bg-gray-25 pl-9 pr-4 py-2.5 text-sm text-gray-800 outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:placeholder-gray-500"/>
+    </div>
+    <button type="submit" class="rounded-lg bg-brand-500 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-600">Cari</button>
+    {% if cari %}
+    <a href="{{ url_for('admin.kelola') }}" class="inline-flex items-center rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400">Reset</a>
+    {% endif %}
+  </div>
+</form>
+
+{# ── Tabel Data ── selalu tampil #}
+{% if items and items.items %}
+
+<div class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-100 bg-gray-25 dark:border-gray-800 dark:bg-gray-800/50">
+          <th class="w-10 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+          <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Teks Komentar</th>
+          <th class="w-32 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Username</th>
+          <th class="w-32 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Tanggal</th>
+          <th class="w-20 px-4 py-3 text-center text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Aksi</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+        {% for item in items.items %}
+        <tr class="transition hover:bg-gray-25 dark:hover:bg-gray-800/40">
+          <td class="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">{{ (items.page - 1) * 20 + loop.index }}</td>
+
+          <td class="px-4 py-3">
+            <p class="line-clamp-2 text-xs text-gray-700 dark:text-gray-300 leading-relaxed">{{ item.teks_asli }}</p>
+            {% if item.teks_preprocessed %}
+            <p class="mt-1 line-clamp-1 text-[10px] text-gray-400 dark:text-gray-500">
+              <span class="font-semibold text-brand-500">Prep:</span> {{ item.teks_preprocessed }}
+            </p>
+            {% endif %}
+          </td>
+
+          <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
+            {{ item.username or '-' }}
+          </td>
+
+          <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
+            {{ item.tanggal or '-' }}
+          </td>
+
+          <td class="px-4 py-3">
+            <div class="flex items-center justify-center gap-1.5">
+              {# Tombol Edit — pakai data-* attribute supaya aman untuk teks dengan kutip/karakter khusus #}
+              <button type="button"
+                      class="btn-edit flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 text-gray-400 transition hover:border-brand-300 hover:text-brand-500 dark:border-gray-700 dark:hover:border-brand-500/50"
+                      data-id="{{ item.id }}"
+                      data-teks="{{ item.teks_asli | e }}"
+                      data-username="{{ (item.username or '-') | e }}"
+                      data-tanggal="{{ (item.tanggal or '-') | e }}">
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M10 2l2 2-7 7H3v-2l7-7Z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+
+              {# Tombol Hapus #}
+              <form method="POST" action="{{ url_for('admin.kelola_hapus', item_id=item.id) }}"
+                    onsubmit="return confirm('Hapus data ini secara permanen?')">
+                <button type="submit"
+                        class="flex h-7 w-7 items-center justify-center rounded-lg border border-error-200 bg-error-50 text-error-500 transition hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.5 8h6l.5-8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {# Pagination #}
+  {% if items.pages > 1 %}
+  <div class="flex items-center justify-between border-t border-gray-100 px-4 py-3 dark:border-gray-800">
+    <span class="text-xs text-gray-400 dark:text-gray-500">
+      {{ (items.page-1)*20+1 }}–{{ [items.page*20, items.total]|min }} dari {{ '{:,}'.format(items.total) }} data
+    </span>
+    <div class="flex gap-1">
+      <a href="{{ url_for('admin.kelola', page=items.prev_num, cari=cari) if items.has_prev else '#' }}"
+         class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5' if items.has_prev else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800 dark:text-gray-600' }}">‹</a>
+      {% for p in items.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+        {% if p %}
+          <a href="{{ url_for('admin.kelola', page=p, cari=cari) }}"
+             class="flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold transition
+                    {{ 'border-brand-500 bg-brand-500 text-white' if p == items.page else 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5' }}">{{ p }}</a>
+        {% else %}
+          <span class="flex h-8 w-8 items-center justify-center text-xs text-gray-300 dark:text-gray-600">…</span>
+        {% endif %}
+      {% endfor %}
+      <a href="{{ url_for('admin.kelola', page=items.next_num, cari=cari) if items.has_next else '#' }}"
+         class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5' if items.has_next else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800 dark:text-gray-600' }}">›</a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% else %}
+{# Empty state — belum ada data sama sekali atau hasil cari kosong #}
+<div class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+  {# Header tabel tetap tampil supaya UI jelas #}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-100 bg-gray-25 dark:border-gray-800 dark:bg-gray-800/50">
+          <th class="w-10 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+          <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Teks Komentar</th>
+          <th class="w-32 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Username</th>
+          <th class="w-32 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Tanggal</th>
+          <th class="w-20 px-4 py-3 text-center text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td colspan="6" class="px-4 py-16 text-center">
+            <svg class="mx-auto mb-3 text-gray-300 dark:text-gray-700" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            <p class="mb-1 text-sm font-semibold text-gray-500 dark:text-gray-400">
+              {% if cari %}
+                Tidak ada data yang cocok dengan "{{ cari }}"
+              {% else %}
+                Belum ada data
+              {% endif %}
+            </p>
+            <p class="text-xs text-gray-400 dark:text-gray-500">
+              {% if cari %}
+                <a href="{{ url_for('admin.kelola') }}" class="text-brand-500 underline">Hapus filter</a> atau tambah data baru.
+              {% else %}
+                Klik <button @click="modalTambah = true" class="font-semibold text-brand-500 hover:underline">Tambah Manual</button> untuk menambah satu per satu,
+                atau <button @click="modalUpload = true" class="font-semibold text-brand-500 hover:underline">Upload CSV</button> untuk import sekaligus.
+              {% endif %}
+            </p>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+
+{# ══════════════════════════════════════════════════
+   MODAL: Upload CSV
+══════════════════════════════════════════════════ #}
+<div x-show="modalUpload"
+     x-cloak
+     x-transition:enter="transition ease-out duration-200"
+     x-transition:enter-start="opacity-0"
+     x-transition:enter-end="opacity-100"
+     x-transition:leave="transition ease-in duration-150"
+     x-transition:leave-start="opacity-100"
+     x-transition:leave-end="opacity-0"
+     class="fixed inset-0 z-99999 flex items-center justify-center p-4"
+     @click.self="modalUpload = false">
+
+  <div class="fixed inset-0 bg-gray-900/60" @click="modalUpload = false"></div>
+
+  <div x-show="modalUpload"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100"
+       x-transition:leave="transition ease-in duration-150"
+       x-transition:leave-start="opacity-100 scale-100"
+       x-transition:leave-end="opacity-0 scale-95"
+       class="relative z-10 w-full max-w-lg rounded-2xl bg-white shadow-theme-xl dark:bg-gray-800"
+       @click.stop>
+
+    {# Header Modal #}
+    <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+      <div>
+        <h3 class="text-base font-bold text-gray-800 dark:text-white/90">Upload CSV Mentah</h3>
+        <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">Dataset akan menggantikan dataset aktif saat ini</p>
+      </div>
+      <button @click="modalUpload = false" class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    {# Body Modal #}
+    <form method="POST" action="{{ url_for('admin.kelola_upload') }}" enctype="multipart/form-data" class="p-6 space-y-5">
+
+      {# Nama Topik #}
+      <div>
+        <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          Nama Topik <span class="text-error-500 normal-case font-normal">*</span>
+        </label>
+        <input type="text" name="topik" required
+               placeholder="contoh: Komentar TikTok Jalan Bone April 2025"
+               class="w-full rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm text-gray-800 outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:placeholder-gray-500"/>
+      </div>
+
+      {# Upload Area #}
+      <div>
+        <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          File CSV <span class="text-error-500 normal-case font-normal">*</span>
+        </label>
+
+        <div x-data="{ fileName: '' }"
+             class="relative rounded-xl border-2 border-dashed border-gray-200 bg-gray-25 transition hover:border-brand-400 hover:bg-brand-50/20 dark:border-gray-700 dark:bg-gray-800/50 dark:hover:border-brand-500/50">
+          <div class="flex flex-col items-center justify-center px-6 py-8 cursor-pointer"
+               @click="$refs.fileInput.click()">
+            <svg class="mb-3 text-gray-300 dark:text-gray-600" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <p class="text-sm font-medium text-gray-500 dark:text-gray-400" x-text="fileName || 'Klik untuk pilih file CSV'"></p>
+            <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" x-show="!fileName">Format .csv &middot; Maksimal 16MB</p>
+          </div>
+          <input type="file" name="file" accept=".csv" required
+                 x-ref="fileInput"
+                 @change="fileName = $event.target.files[0]?.name || ''"
+                 class="hidden"/>
+        </div>
+
+        <div class="mt-2.5 rounded-lg border border-gray-100 bg-gray-25 p-3 dark:border-gray-800 dark:bg-gray-800/30">
+          <p class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Kolom yang dideteksi otomatis:</p>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">full_text</span>
+            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono text-gray-500 dark:bg-gray-700 dark:text-gray-400">text</span>
+            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono text-gray-500 dark:bg-gray-700 dark:text-gray-400">teks</span>
+            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono text-gray-500 dark:bg-gray-700 dark:text-gray-400">komentar</span>
+          </div>
+          <p class="mt-1.5 text-[10px] text-gray-400 dark:text-gray-500">Kolom username & tanggal bersifat opsional, diisi otomatis '-' jika tidak ada.</p>
+        </div>
+      </div>
+
+      {# Footer Modal #}
+      <div class="flex justify-end gap-2.5 pt-1">
+        <button type="button" @click="modalUpload = false"
+                class="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700">
+          Batal
+        </button>
+        <button type="submit"
+                class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v8m0 0L4 6.5M7 9.5l3-3M2 11.5h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Upload & Simpan
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{# ══════════════════════════════════════════════════
+   MODAL: Tambah Manual
+══════════════════════════════════════════════════ #}
+<div x-show="modalTambah"
+     x-cloak
+     x-transition:enter="transition ease-out duration-200"
+     x-transition:enter-start="opacity-0"
+     x-transition:enter-end="opacity-100"
+     class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+
+  <div class="fixed inset-0 bg-gray-900/60" @click="modalTambah = false"></div>
+
+  <div x-show="modalTambah"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100"
+       class="relative z-10 w-full max-w-lg rounded-2xl bg-white shadow-theme-xl dark:bg-gray-800"
+       @click.stop>
+
+    <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+      <h3 class="text-base font-bold text-gray-800 dark:text-white/90">Tambah Data Manual</h3>
+      <button @click="modalTambah = false" class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin.kelola_tambah') }}" class="p-6 space-y-4">
+      <div>
+        <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          Teks Komentar <span class="text-error-500">*</span>
+        </label>
+        <textarea name="teks_asli" required rows="4"
+                  placeholder="Masukkan teks komentar mentah..."
+                  class="w-full resize-none rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm text-gray-800 outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:placeholder-gray-500"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Username</label>
+          <input type="text" name="username" placeholder="-"
+                 class="w-full rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:placeholder-gray-500"/>
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Tanggal</label>
+          <input type="text" name="tanggal" placeholder="-"
+                 class="w-full rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:placeholder-gray-500"/>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2.5 pt-1">
+        <button type="button" @click="modalTambah = false"
+                class="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Batal</button>
+        <button type="submit"
+                class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600">Simpan Data</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{# ══════════════════════════════════════════════════
+   MODAL: Edit Data
+══════════════════════════════════════════════════ #}
+<div x-show="modalEdit"
+     x-cloak
+     x-transition:enter="transition ease-out duration-200"
+     x-transition:enter-start="opacity-0"
+     x-transition:enter-end="opacity-100"
+     class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+
+  <div class="fixed inset-0 bg-gray-900/60" @click="modalEdit = false"></div>
+
+  <div x-show="modalEdit"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100"
+       class="relative z-10 w-full max-w-lg rounded-2xl bg-white shadow-theme-xl dark:bg-gray-800"
+       @click.stop>
+
+    <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+      <h3 class="text-base font-bold text-gray-800 dark:text-white/90">Edit Data</h3>
+      <button @click="modalEdit = false" class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700">
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <form method="POST" :action="`/admin/kelola/edit/${editId}`" class="p-6 space-y-4">
+      <div>
+        <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          Teks Komentar <span class="text-error-500">*</span>
+        </label>
+        <textarea name="teks_asli" required rows="4" x-model="editTeks"
+                  class="w-full resize-none rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm text-gray-800 outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Username</label>
+          <input type="text" name="username" x-model="editUsername"
+                 class="w-full rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white"/>
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Tanggal</label>
+          <input type="text" name="tanggal" x-model="editTanggal"
+                 class="w-full rounded-xl border border-gray-200 bg-gray-25 px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white"/>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2.5 pt-1">
+        <button type="button" @click="modalEdit = false"
+                class="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Batal</button>
+        <button type="submit"
+                class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-600">Simpan Perubahan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{# ══════════════════════════════════════════════════
+   MODAL: Hapus Semua
+══════════════════════════════════════════════════ #}
+<div x-show="modalHapus"
+     x-cloak
+     x-transition:enter="transition ease-out duration-200"
+     x-transition:enter-start="opacity-0"
+     x-transition:enter-end="opacity-100"
+     class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+
+  <div class="fixed inset-0 bg-gray-900/60" @click="modalHapus = false"></div>
+
+  <div x-show="modalHapus"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100"
+       class="relative z-10 w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-theme-xl dark:bg-gray-800"
+       @click.stop>
+
+    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-error-50 dark:bg-error-500/15">
+      <svg width="24" height="24" viewBox="0 0 14 14" fill="none"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.5 8h6l.5-8" stroke="#F04438" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <h3 class="mb-1.5 text-base font-bold text-gray-800 dark:text-white/90">Hapus Semua Data?</h3>
+    <p class="mb-5 text-sm text-gray-500 dark:text-gray-400">
+      Seluruh <strong>{{ stats.total if stats else 0 }}</strong> data pada dataset ini akan dihapus permanen beserta hasil preprocessing dan pelabelannya.
+    </p>
+    <div class="flex justify-center gap-3">
+      <button @click="modalHapus = false"
+              class="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700">
+        Batal
+      </button>
+      <form method="POST" action="{{ url_for('admin.kelola_hapus_semua') }}">
+        <button type="submit"
+                class="rounded-lg bg-error-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-error-600">
+          Ya, Hapus Semua
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+</div>{# end x-data wrapper #}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/**
+ * Handler tombol edit — pakai data-* attribute supaya aman
+ * terhadap teks komentar yang mengandung kutip atau karakter khusus.
+ *
+ * Dispatch custom event ke window → ditangkap Alpine via
+ * @buka-edit.window di div wrapper x-data.
+ */
+document.addEventListener('click', function (e) {
+  const btn = e.target.closest('.btn-edit');
+  if (!btn) return;
+
+  window.dispatchEvent(new CustomEvent('buka-edit', {
+    detail: {
+      id      : btn.dataset.id,
+      teks    : btn.dataset.teks,
+      username: btn.dataset.username,
+      tanggal : btn.dataset.tanggal,
+    }
+  }));
+});
+</script>
+{% endblock %}

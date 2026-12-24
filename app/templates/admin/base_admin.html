@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block body_class %}bg-gray-50 dark:bg-gray-900{% endblock %}
+
+{% block body %}
+{% set ds = dataset_aktif if dataset_aktif is defined else none %}
+{% set ds_status = ds.status if ds else 'none' %}
+
+<div
+  x-data="{
+    sidebarToggle: false,
+    userDropdown: false,
+    darkMode: $persist(false).as('darkMode')
+  }"
+  :class="{ 'dark': darkMode }"
+  class="min-h-screen xl:flex"
+>
+
+  <!-- ════════ SIDEBAR ════════ -->
+  <aside
+    :class="sidebarToggle
+      ? 'w-[90px] max-xl:w-[290px] max-xl:-translate-x-full'
+      : 'w-[290px] max-xl:translate-x-0'"
+    class="sidebar fixed left-0 top-0 z-9999 flex h-screen flex-col overflow-y-hidden
+           border-r border-gray-200 bg-white px-5 transition-all duration-300 ease-linear
+           dark:border-gray-800 dark:bg-gray-900"
+  >
+    <!-- Brand -->
+    <div class="flex items-center gap-3 pb-7 pt-8" :class="sidebarToggle ? 'justify-center' : ''">
+      <a href="{{ url_for('admin.dashboard') }}" class="flex items-center gap-3">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gray-100 bg-white p-1.5 shadow-theme-xs dark:border-gray-700">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/f/f2/Bone_Regency_Logo.png"
+               alt="Logo Bone" class="h-full w-full object-contain"/>
+        </div>
+        <div class="logo flex flex-col leading-tight" :class="sidebarToggle ? 'hidden' : ''">
+          <span class="text-base font-bold text-gray-800 dark:text-white">Admin Panel</span>
+        </div>
+      </a>
+    </div>
+
+    <div class="flex flex-1 flex-col overflow-y-auto pb-6 no-scrollbar">
+      <nav class="flex flex-col gap-0.5">
+
+        <!-- ── Utama ── -->
+        <div class="mb-2">
+          <h3 class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500"
+              :class="sidebarToggle ? 'hidden' : ''">Utama</h3>
+          <a href="{{ url_for('admin.dashboard') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint == 'admin.dashboard' else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint == 'admin.dashboard' else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M5.5 3.25C4.26 3.25 3.25 4.26 3.25 5.5V9c0 1.24 1.01 2.25 2.25 2.25H9c1.24 0 2.25-1.01 2.25-2.25V5.5C11.25 4.26 10.24 3.25 9 3.25H5.5Zm0 9.5C4.26 12.75 3.25 13.76 3.25 15v3.5c0 1.24 1.01 2.25 2.25 2.25H9c1.24 0 2.25-1.01 2.25-2.25V15c0-1.24-1.01-2.25-2.25-2.25H5.5Zm9.5-9.5c-1.24 0-2.25 1.01-2.25 2.25V9c0 1.24 1.01 2.25 2.25 2.25H18.5c1.24 0 2.25-1.01 2.25-2.25V5.5c0-1.24-1.01-2.25-2.25-2.25H15Zm0 9.5c-1.24 0-2.25 1.01-2.25 2.25v3.5c0 1.24 1.01 2.25 2.25 2.25H18.5c1.24 0 2.25-1.01 2.25-2.25V15c0-1.24-1.01-2.25-2.25-2.25H15Z"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">Dashboard</span>
+          </a>
+        </div>
+
+        <!-- ── Pipeline Analisis ── -->
+        <div class="mb-2 mt-3">
+          <h3 class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500"
+              :class="sidebarToggle ? 'hidden' : ''">Pipeline Analisis</h3>
+
+          <!-- 1. Kelola Data -->
+          {% set ep_kelola = ['admin.kelola','admin.kelola_tambah','admin.kelola_edit','admin.kelola_hapus','admin.kelola_hapus_semua','admin.kelola_upload'] %}
+          <a href="{{ url_for('admin.kelola') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint in ep_kelola else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint in ep_kelola else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="14 2 14 8 20 8" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="16" y1="13" x2="8" y2="13" stroke-linecap="round"/>
+              <line x1="16" y1="17" x2="8" y2="17" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">
+              <span class="flex items-center justify-between w-full">
+                Kelola Data
+                <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400" :class="sidebarToggle ? 'hidden' : ''">01</span>
+              </span>
+            </span>
+          </a>
+
+          <!-- Connector line -->
+          <div class="ml-[27px] h-4 w-px bg-gray-200 dark:bg-gray-700" :class="sidebarToggle ? 'hidden' : ''"></div>
+
+          <!-- 2. Preprocessing -->
+          {% set ep_prep = ['admin.preprocessing','admin.preprocessing_jalankan'] %}
+          {% set prep_aktif = ds and ds_status in ('preprocessed','labeled','trained') %}
+          <a href="{{ url_for('admin.preprocessing') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint in ep_prep else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint in ep_prep else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <polyline points="4 7 4 4 20 4 20 7" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="9" y1="20" x2="15" y2="20" stroke-linecap="round"/>
+              <line x1="12" y1="4" x2="12" y2="20" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">
+              <span class="flex items-center justify-between w-full">
+                Preprocessing
+                {% if prep_aktif %}
+                <span class="h-1.5 w-1.5 rounded-full bg-success-500" :class="sidebarToggle ? 'hidden' : ''"></span>
+                {% else %}
+                <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400" :class="sidebarToggle ? 'hidden' : ''">02</span>
+                {% endif %}
+              </span>
+            </span>
+          </a>
+
+          <div class="ml-[27px] h-4 w-px bg-gray-200 dark:bg-gray-700" :class="sidebarToggle ? 'hidden' : ''"></div>
+
+          <!-- 3. Pelabelan IndoBERT -->
+          {% set ep_label = ['admin.pelabelan','admin.pelabelan_mulai'] %}
+          {% set label_aktif = ds and ds_status in ('labeled','trained') %}
+          <a href="{{ url_for('admin.pelabelan') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint in ep_label else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint in ep_label else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="7" y1="7" x2="7.01" y2="7" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">
+              <span class="flex items-center justify-between w-full">
+                Pelabelan IndoBERT
+                {% if label_aktif %}
+                <span class="h-1.5 w-1.5 rounded-full bg-success-500" :class="sidebarToggle ? 'hidden' : ''"></span>
+                {% else %}
+                <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400" :class="sidebarToggle ? 'hidden' : ''">03</span>
+                {% endif %}
+              </span>
+            </span>
+          </a>
+
+          <div class="ml-[27px] h-4 w-px bg-gray-200 dark:bg-gray-700" :class="sidebarToggle ? 'hidden' : ''"></div>
+
+          <!-- 4. Training SVM -->
+          {% set ep_train = ['admin.training','admin.training_jalankan'] %}
+          {% set train_aktif = ds and ds_status == 'trained' %}
+          <a href="{{ url_for('admin.training') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint in ep_train else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint in ep_train else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6v4l3 3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">
+              <span class="flex items-center justify-between w-full">
+                Training Model
+                {% if train_aktif %}
+                <span class="h-1.5 w-1.5 rounded-full bg-success-500" :class="sidebarToggle ? 'hidden' : ''"></span>
+                {% else %}
+                <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400" :class="sidebarToggle ? 'hidden' : ''">04</span>
+                {% endif %}
+              </span>
+            </span>
+          </a>
+
+          <div class="ml-[27px] h-4 w-px bg-gray-200 dark:bg-gray-700" :class="sidebarToggle ? 'hidden' : ''"></div>
+
+          <!-- 5. Evaluasi -->
+          <a href="{{ url_for('admin.evaluasi') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint == 'admin.evaluasi' else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint == 'admin.evaluasi' else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <line x1="18" y1="20" x2="18" y2="10" stroke-linecap="round"/>
+              <line x1="12" y1="20" x2="12" y2="4" stroke-linecap="round"/>
+              <line x1="6" y1="20" x2="6" y2="14" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">
+              <span class="flex items-center justify-between w-full">
+                Evaluasi Model
+                {% if train_aktif %}
+                <span class="h-1.5 w-1.5 rounded-full bg-success-500" :class="sidebarToggle ? 'hidden' : ''"></span>
+                {% else %}
+                <span class="rounded-full bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400" :class="sidebarToggle ? 'hidden' : ''">05</span>
+                {% endif %}
+              </span>
+            </span>
+          </a>
+        </div>
+
+        <!-- ── Konfigurasi ── -->
+        <div class="mt-3">
+          <h3 class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500"
+              :class="sidebarToggle ? 'hidden' : ''">Konfigurasi</h3>
+          <a href="{{ url_for('admin.apify_settings') }}"
+             class="menu-item group {{ 'menu-item-active' if request.endpoint in ['admin.apify_settings','admin.apify_cek_saldo'] else 'menu-item-inactive' }}"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="{{ 'menu-item-icon-active' if request.endpoint in ['admin.apify_settings','admin.apify_cek_saldo'] else 'menu-item-icon-inactive' }}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="12" cy="12" r="3" stroke-linecap="round"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">Apify Settings</span>
+          </a>
+        </div>
+
+        <!-- ── Kembali ke Publik ── -->
+        <div class="mt-auto pt-4 border-t border-gray-100 dark:border-gray-800">
+          <a href="{{ url_for('main.index') }}"
+             class="menu-item group menu-item-inactive"
+             :class="sidebarToggle ? 'justify-center' : ''">
+            <svg class="menu-item-icon-inactive" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="9 22 9 12 15 12 15 22" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-item-text" :class="sidebarToggle ? 'hidden' : ''">Halaman Publik</span>
+          </a>
+        </div>
+
+      </nav>
+    </div>
+  </aside>
+  <!-- ════════ END SIDEBAR ════════ -->
+
+  <!-- ════════ CONTENT AREA ════════ -->
+  <div
+    :class="sidebarToggle ? 'xl:ml-[90px]' : 'xl:ml-[290px]'"
+    class="flex flex-1 flex-col transition-all duration-300 ease-linear"
+  >
+    <!-- ── Header ── -->
+    <header class="sticky top-0 z-999 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900 md:px-6">
+      <div class="flex items-center gap-3">
+        <!-- Toggle sidebar -->
+        <button @click="sidebarToggle = !sidebarToggle"
+                class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-white/5">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M3.25 6a.75.75 0 0 1 .75-.75h16a.75.75 0 0 1 0 1.5H4A.75.75 0 0 1 3.25 6Zm0 6a.75.75 0 0 1 .75-.75h16a.75.75 0 0 1 0 1.5H4a.75.75 0 0 1-.75-.75Zm0 6a.75.75 0 0 1 .75-.75h16a.75.75 0 0 1 0 1.5H4a.75.75 0 0 1-.75-.75Z" fill="currentColor"/></svg>
+        </button>
+
+        <!-- Breadcrumb halaman -->
+        <div class="hidden sm:block">
+          <h1 class="text-sm font-semibold text-gray-800 dark:text-white/90">
+            {% block page_title %}Dashboard{% endblock %}
+          </h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Dark mode -->
+        <button @click="darkMode = !darkMode"
+                class="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800">
+          <svg x-show="!darkMode" width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M17.45 11.97a7.46 7.46 0 0 1-9.42-9.42A8.46 8.46 0 1 0 17.45 11.97Z" fill="currentColor"/></svg>
+          <svg x-show="darkMode" x-cloak width="16" height="16" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="4" fill="currentColor"/><path d="M10 1.5v1.25M10 17.25V18.5M3.22 3.22l.88.88M15.9 15.9l.88.88M1.5 10h1.25M17.25 10H18.5M3.22 16.78l.88-.88M15.9 4.1l.88-.88" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </button>
+
+        <div class="h-7 w-px bg-gray-200 dark:bg-gray-700"></div>
+
+        <!-- User dropdown -->
+        <div class="relative" x-data="{ userDropdown: false }">
+          <button @click="userDropdown = !userDropdown" class="flex items-center gap-2">
+            <img class="h-8 w-8 rounded-full"
+                 src="https://ui-avatars.com/api/?name={{ current_user.username }}&background=16894a&color=fff&size=64"
+                 alt="avatar"/>
+            <span class="hidden text-sm font-medium text-gray-600 dark:text-gray-300 sm:inline">
+              {{ current_user.username }}
+            </span>
+            <svg :class="userDropdown ? 'rotate-180' : ''" class="hidden text-gray-400 transition-transform sm:block" width="14" height="14" viewBox="0 0 20 20" fill="none">
+              <path d="M5 7.5 10 12.5 15 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <div x-show="userDropdown" x-cloak @click.outside="userDropdown = false" x-transition
+               class="shadow-theme-lg absolute right-0 mt-2 w-48 rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-700 dark:bg-gray-800">
+            <div class="border-b border-gray-100 pb-2 mb-1 px-2 dark:border-gray-700">
+              <span class="block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ current_user.username }}</span>
+              <span class="text-[10px] text-gray-400">Administrator</span>
+            </div>
+            <button type="button"
+                    @click="userDropdown = false; $dispatch('open-logout-modal')"
+                    class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Logout
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Page Content ── -->
+    <main class="flex-1 p-4 md:p-6">
+      {% block admin_content %}{% endblock %}
+    </main>
+
+    <!-- ── Footer ── -->
+    <footer class="border-t border-gray-200 bg-white py-3 dark:border-gray-800 dark:bg-gray-900">
+      <p class="text-center text-xs text-gray-400 dark:text-gray-500">
+        © 2026 <span class="font-semibold text-gray-500 dark:text-gray-400">SentimenJalan Bone</span>
+        &nbsp;·&nbsp; SVM + TF-IDF + IndoBERT
+      </p>
+    </footer>
+  </div>
+  <!-- ════════ END CONTENT AREA ════════ -->
+
+  <!-- ════════ MODAL LOGOUT ════════ -->
+  <div x-data="{ open: false }" @open-logout-modal.window="open = true"
+       x-show="open" x-cloak class="fixed inset-0 z-99999 flex items-center justify-center p-4">
+    <div @click="open = false" x-show="open" x-transition.opacity class="fixed inset-0 bg-gray-900/50"></div>
+    <div x-show="open" x-transition
+         class="relative w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-theme-xl dark:bg-gray-800">
+      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-error-50 dark:bg-error-500/15">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="#F04438" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h3 class="mb-1.5 text-base font-semibold text-gray-800 dark:text-white/90">Konfirmasi Logout</h3>
+      <p class="mb-5 text-sm text-gray-500 dark:text-gray-400">Yakin ingin keluar dari panel admin?</p>
+      <div class="flex justify-center gap-3">
+        <button @click="open = false"
+                class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300">
+          Batal
+        </button>
+        <a href="{{ url_for('admin.logout') }}"
+           class="rounded-lg bg-error-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-error-600">
+          Logout
+        </a>
+      </div>
+    </div>
+  </div>
+
+  {% include "admin/_toast.html" %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}{% endblock %}

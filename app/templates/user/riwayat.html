@@ -1,0 +1,109 @@
+{% extends "user/base_user.html" %}
+{% block title %}Riwayat Crawl — SentimenJalan Bone{% endblock %}
+
+{% block user_content %}
+
+<div class="mx-auto max-w-4xl px-4 py-12 lg:px-8">
+
+  <div class="mb-3.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-brand-500 dark:text-brand-400">
+    <span class="h-px w-5 bg-brand-500 dark:bg-brand-400"></span>
+    Riwayat
+  </div>
+  <h1 class="mb-2 text-2xl font-extrabold tracking-tight text-gray-800 dark:text-white/90 sm:text-3xl">Riwayat Crawl TikTok</h1>
+  <p class="mb-9 text-sm text-gray-400 dark:text-gray-500">Daftar video yang pernah dianalisis. Klik salah satu untuk melihat detail hasil analisisnya.</p>
+
+  {% if videos and videos.items %}
+  <div class="flex flex-col gap-3">
+    {% for v in videos.items %}
+    <div class="group relative rounded-xl border border-gray-200 bg-white transition hover:border-brand-300 hover:shadow-theme-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-500/40">
+      <a href="{{ url_for('main.riwayat_detail', video_id=v.id) }}" class="block p-5">
+        <div class="mb-2.5 flex flex-wrap items-start justify-between gap-3 pr-9">
+          <div class="max-w-md break-all text-[13px] font-semibold text-gray-800 dark:text-white/90">{{ v.video_web_url or v.submitted_url }}</div>
+          <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide
+            {% if v.status == 'selesai' %}bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400
+            {% elif v.status == 'siap_dianalisis' %}bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400
+            {% elif v.status == 'crawling' %}bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400
+            {% else %}bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400{% endif %}">
+            <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+            {% if v.status == 'selesai' %}Selesai Dianalisis
+            {% elif v.status == 'siap_dianalisis' %}Siap Dianalisis
+            {% elif v.status == 'crawling' %}Sedang Crawling
+            {% else %}Gagal
+            {% endif %}
+          </span>
+        </div>
+
+        <div class="mb-3 flex flex-wrap gap-4 text-xs text-gray-400 dark:text-gray-500">
+          <span class="flex items-center gap-1.5">
+            <svg width="13" height="13" viewBox="0 0 12 12" fill="none"><path d="M6 3v3l2 1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/></svg>
+            {{ v.waktu_crawl.strftime('%d %b %Y, %H:%M') }}
+          </span>
+          <span class="flex items-center gap-1.5">
+            <svg width="13" height="13" viewBox="0 0 12 12" fill="none"><path d="M2 9.5h8M3 9.5V5l3-2 3 2v4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            {{ v.jumlah_komentar }} komentar
+          </span>
+        </div>
+
+        {% if v.dianalisis and v.total_dianalisis > 0 %}
+        <div class="mb-2 flex h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+          <div class="bg-brand-500" style="width:{{ v.pct_positif }}%;"></div>
+          <div class="bg-warning-500" style="width:{{ v.pct_netral }}%;"></div>
+          <div class="bg-error-500" style="width:{{ v.pct_negatif }}%;"></div>
+        </div>
+        <div class="flex flex-wrap gap-3.5 text-[11px] text-gray-400 dark:text-gray-500">
+          <span class="flex items-center gap-1"><span class="h-1.5 w-1.5 rounded-sm bg-brand-500"></span> Positif {{ v.pct_positif }}%</span>
+          <span class="flex items-center gap-1"><span class="h-1.5 w-1.5 rounded-sm bg-warning-500"></span> Netral {{ v.pct_netral }}%</span>
+          <span class="flex items-center gap-1"><span class="h-1.5 w-1.5 rounded-sm bg-error-500"></span> Negatif {{ v.pct_negatif }}%</span>
+        </div>
+        {% endif %}
+      </a>
+
+      {% if current_user.is_authenticated %}
+      <form method="POST" action="{{ url_for('main.riwayat_hapus', video_id=v.id) }}"
+            class="absolute right-3.5 top-3.5 m-0"
+            onsubmit="return confirm('Hapus riwayat ini? Tindakan ini tidak dapat dibatalkan.');">
+        <button type="submit" title="Hapus riwayat ini"
+                class="flex h-7 w-7 items-center justify-center rounded-lg border border-error-200 bg-error-50 text-error-600 transition hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.5 8h6l.5-8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if videos.pages > 1 %}
+  <div class="mt-8 flex justify-center gap-1.5">
+    <a href="{{ url_for('main.riwayat', page=videos.prev_num) if videos.has_prev else '#' }}"
+       class="flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-2.5 text-sm font-semibold transition
+              {% if not videos.has_prev %}border-gray-100 text-gray-300 cursor-not-allowed pointer-events-none dark:border-gray-800 dark:text-gray-600
+              {% else %}border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5{% endif %}">‹</a>
+    {% for p in videos.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}
+        <a href="{{ url_for('main.riwayat', page=p) }}"
+           class="flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-2.5 text-sm font-semibold transition
+                  {% if p == videos.page %}border-brand-500 bg-brand-500 text-white
+                  {% else %}border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5{% endif %}">{{ p }}</a>
+      {% else %}
+        <span class="flex h-9 min-w-[36px] items-center justify-center text-sm text-gray-300 dark:text-gray-600">…</span>
+      {% endif %}
+    {% endfor %}
+    <a href="{{ url_for('main.riwayat', page=videos.next_num) if videos.has_next else '#' }}"
+       class="flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-2.5 text-sm font-semibold transition
+              {% if not videos.has_next %}border-gray-100 text-gray-300 cursor-not-allowed pointer-events-none dark:border-gray-800 dark:text-gray-600
+              {% else %}border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5{% endif %}">›</a>
+  </div>
+  {% endif %}
+
+  {% else %}
+  <div class="rounded-2xl border-2 border-dashed border-gray-200 bg-white py-16 text-center dark:border-gray-800 dark:bg-gray-900">
+    <svg class="mx-auto mb-4 text-gray-300 dark:text-gray-700" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <h3 class="mb-1 text-sm font-bold text-gray-700 dark:text-gray-300">Belum ada riwayat crawl</h3>
+    <p class="text-xs text-gray-400 dark:text-gray-500">Mulai analisis video TikTok pertama dari halaman utama.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block extra_js %}{% endblock %}

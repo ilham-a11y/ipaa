@@ -1,0 +1,124 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Training Model — Admin{% endblock %}
+{% block page_title %}Training Model SVM{% endblock %}
+
+{% block admin_content %}
+
+{# ── Banner belum ada dataset ── #}
+{% if not dataset %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+  <svg class="mt-0.5 shrink-0 text-warning-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="currentColor"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-warning-700 dark:text-warning-400">Belum ada dataset</p>
+    <p class="text-xs text-warning-600">Upload dan proses data terlebih dahulu.</p>
+  </div>
+</div>
+
+{% elif not dataset.sudah_labeled %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+  <svg class="mt-0.5 shrink-0 text-warning-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="currentColor"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-warning-700 dark:text-warning-400">Pelabelan belum selesai</p>
+    <p class="text-xs text-warning-600">
+      Jalankan pelabelan IndoBERT terlebih dahulu di menu
+      <a href="{{ url_for('admin.pelabelan') }}" class="font-bold underline">Pelabelan IndoBERT</a>.
+    </p>
+  </div>
+</div>
+
+{% else %}
+
+{# ── Info Konfigurasi SVM ── #}
+<div class="mb-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+  <div class="mb-4 text-xs font-bold uppercase tracking-wider text-brand-500 dark:text-brand-400">Tahap 04 — Training Model SVM + TF-IDF</div>
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    {% for label, val in [('Algoritma', 'SVM (RBF kernel)'), ('Vectorizer', 'TF-IDF'), ('Max Features', '5.000'), ('Split', '80% train / 20% test')] %}
+    <div class="rounded-xl border border-gray-100 bg-gray-25 p-3.5 dark:border-gray-800 dark:bg-gray-800/50">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{{ label }}</p>
+      <p class="mt-1 text-xs font-semibold text-gray-700 dark:text-gray-300">{{ val }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{# ── Stat Cards ── #}
+<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Data</div>
+    <div class="text-2xl font-extrabold text-gray-800 dark:text-white/90">{{ '{:,}'.format(stats.total) }}</div>
+  </div>
+  <div class="rounded-xl border border-success-200 bg-success-50 p-4 dark:border-success-500/30 dark:bg-success-500/10">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-success-600 dark:text-success-400">Positif</div>
+    <div class="text-2xl font-extrabold text-success-600 dark:text-success-400">{{ '{:,}'.format(stats.positive) }}</div>
+  </div>
+  <div class="rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-warning-600 dark:text-warning-400">Netral</div>
+    <div class="text-2xl font-extrabold text-warning-600 dark:text-warning-400">{{ '{:,}'.format(stats.neutral) }}</div>
+  </div>
+  <div class="rounded-xl border border-error-200 bg-error-50 p-4 dark:border-error-500/30 dark:bg-error-500/10">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-error-600 dark:text-error-400">Negatif</div>
+    <div class="text-2xl font-extrabold text-error-600 dark:text-error-400">{{ '{:,}'.format(stats.negative) }}</div>
+  </div>
+</div>
+
+{# ── Hasil Training Sebelumnya ── #}
+{% if metrik %}
+<div class="mb-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+  <div class="mb-4 flex items-center justify-between">
+    <p class="text-xs font-bold uppercase tracking-wider text-success-600 dark:text-success-400">✓ Model Sudah Terlatih</p>
+    <span class="text-[10px] text-gray-400 dark:text-gray-500">Dilatih: {{ metrik.tanggal_train.strftime('%d %b %Y, %H:%M') }}</span>
+  </div>
+  <div class="grid grid-cols-4 gap-3">
+    {% for label, val, color in [('Akurasi', metrik.akurasi, 'brand'), ('F1-Score', metrik.f1, 'success'), ('Precision', metrik.precision, 'blue-light'), ('Recall', metrik.recall, 'warning')] %}
+    <div class="rounded-xl border border-{{ color }}-100 bg-{{ color }}-50 p-3.5 text-center dark:border-{{ color }}-500/20 dark:bg-{{ color }}-500/10">
+      <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-{{ color }}-500 dark:text-{{ color }}-400">{{ label }}</div>
+      <div class="text-xl font-extrabold text-{{ color }}-600 dark:text-{{ color }}-400">{{ val }}%</div>
+      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-{{ color }}-100 dark:bg-{{ color }}-500/20">
+        <div class="h-full rounded-full bg-{{ color }}-500" style="width:{{ val }}%;"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{# ── Tombol Training ── #}
+<div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+  <div class="flex items-center justify-between">
+    <div>
+      <p class="text-sm font-semibold text-gray-800 dark:text-white/90">
+        {% if metrik %}Latih Ulang Model{% else %}Mulai Training{% endif %}
+      </p>
+      <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
+        Training menggunakan {{ '{:,}'.format(stats.labeled) }} data berlabel (80% train / 20% test).
+      </p>
+    </div>
+    <form method="POST" action="{{ url_for('admin.training_jalankan') }}"
+          onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Training...'">
+      <button type="submit"
+              {% if stats.labeled < 10 %}disabled{% endif %}
+              class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zm0 1.5a6 6 0 1 1 0 12A6 6 0 0 1 10 4zm0 2a.75.75 0 0 1 .75.75v3.19l2.03 2.03a.75.75 0 1 1-1.06 1.06l-2.25-2.25a.75.75 0 0 1-.22-.53V6.75A.75.75 0 0 1 10 6z" fill="currentColor"/></svg>
+        {% if metrik %}Latih Ulang{% else %}Mulai Training{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+
+{# ── Langkah selanjutnya ── #}
+{% if metrik %}
+<div class="mt-5 flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+  <div>
+    <p class="text-sm font-semibold text-brand-700 dark:text-brand-300">Training selesai!</p>
+    <p class="text-xs text-brand-600 dark:text-brand-400">Lihat hasil evaluasi lengkap di menu Evaluasi Model.</p>
+  </div>
+  <a href="{{ url_for('admin.evaluasi') }}"
+     class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-xs font-bold text-white hover:bg-brand-600">
+    Lihat Evaluasi
+    <svg width="12" height="12" viewBox="0 0 20 20" fill="none"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}

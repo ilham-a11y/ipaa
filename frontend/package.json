@@ -1,0 +1,18 @@
+{
+  "name": "sentimenjalan-bone-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i ./src/input.css -o ../app/static/dist/style.css --minify && node esbuild.config.js",
+    "watch": "tailwindcss -i ./src/input.css -o ../app/static/dist/style.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0",
+    "esbuild": "^0.24.0"
+  },
+  "dependencies": {
+    "alpinejs": "^3.14.1",
+    "@alpinejs/persist": "^3.14.1"
+  }
+}

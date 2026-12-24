@@ -1,0 +1,96 @@
+{% extends "user/base_user.html" %}
+{% block title %}Laporan — SentimenJalan Bone{% endblock %}
+
+{% block user_content %}
+
+<div class="mx-auto max-w-4xl px-4 py-12 lg:px-8">
+
+  <div class="mb-3.5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-brand-500 dark:text-brand-400">
+    <span class="h-px w-5 bg-brand-500 dark:bg-brand-400"></span>
+    Laporan
+  </div>
+  <h1 class="mb-2 text-2xl font-extrabold tracking-tight text-gray-800 dark:text-white/90 sm:text-3xl">Rekap Analisis Sentimen</h1>
+  <p class="mb-9 text-sm text-gray-400 dark:text-gray-500">Ringkasan gabungan dari seluruh video yang sudah dianalisis sentimennya.</p>
+
+  {% if ada_data %}
+
+  <div class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="rounded-xl border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-2 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Video Dianalisis</div>
+      <div class="text-2xl font-extrabold text-gray-800 dark:text-white/90">{{ jumlah_video }}</div>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-2 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Total Komentar</div>
+      <div class="text-2xl font-extrabold text-gray-800 dark:text-white/90">{{ stats.total }}</div>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-2 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Positif</div>
+      <div class="text-2xl font-extrabold text-brand-500 dark:text-brand-400">{{ stats.positive }}</div>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-2 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Negatif</div>
+      <div class="text-2xl font-extrabold text-error-500 dark:text-error-400">{{ stats.negative }}</div>
+    </div>
+  </div>
+
+  <div class="mb-10 flex h-[170px] items-end justify-center gap-10 px-4">
+    {% set lapbars = [('Positif', stats.pct_positive, stats.positive, 'brand'), ('Netral', stats.pct_neutral, stats.neutral, 'warning'), ('Negatif', stats.pct_negative, stats.negative, 'error')] %}
+    {% for label, pct, count, color in lapbars %}
+    <div class="flex max-w-[120px] flex-1 flex-col items-center gap-2">
+      <div class="relative h-[110px] w-full overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
+        <div class="absolute inset-x-0 top-2 z-10 text-center text-sm font-extrabold text-{{ color }}-500 dark:text-{{ color }}-400">{{ pct }}%</div>
+        <div class="absolute inset-x-0 bottom-0 rounded-t-md bg-{{ color }}-500" style="height:{{ pct }}%;"></div>
+      </div>
+      <div class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ label }}</div>
+      <div class="text-[11px] text-gray-400 dark:text-gray-500">{{ count }} komentar</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="mb-4 text-base font-bold text-gray-800 dark:text-white/90">Kata Paling Sering Muncul per Sentimen</div>
+  <div class="mb-10 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+    {% set wf_cols = [('Positif', word_freq_positif, 'brand'), ('Netral', word_freq_netral, 'warning'), ('Negatif', word_freq_negatif, 'error')] %}
+    {% for label, words, color in wf_cols %}
+    <div class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-3.5 flex items-center gap-2 border-b border-gray-100 pb-2.5 text-[11px] font-bold uppercase tracking-wide text-{{ color }}-500 dark:border-gray-800 dark:text-{{ color }}-400">
+        <span class="h-1.5 w-1.5 rounded-full bg-{{ color }}-500"></span>
+        {{ label }}
+      </div>
+      {% if words %}
+      <ul class="flex flex-col gap-2.5">
+        {% for kata, jumlah in words %}
+        <li class="flex items-center justify-between text-sm">
+          <span class="text-gray-600 dark:text-gray-300">{{ kata }}</span>
+          <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-400 dark:bg-gray-800 dark:text-gray-500">{{ jumlah }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="text-xs italic text-gray-300 dark:text-gray-600">Belum ada data.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="mb-4 text-base font-bold text-gray-800 dark:text-white/90">Video yang Dianalisis ({{ jumlah_video }})</div>
+  <div class="flex flex-col gap-2">
+    {% for v in videos_selesai %}
+    <a href="{{ url_for('main.riwayat_detail', video_id=v.id) }}"
+       class="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 transition hover:border-brand-300 hover:shadow-theme-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-500/40">
+      <div class="mb-1 break-all text-[13px] font-semibold text-gray-800 dark:text-white/90">{{ v.video_web_url or v.submitted_url }}</div>
+      <div class="text-[11px] text-gray-400 dark:text-gray-500">{{ v.jumlah_komentar }} komentar &middot; {{ v.pct_positif }}% positif &middot; {{ v.pct_negatif }}% negatif &middot; {{ v.pct_netral }}% netral</div>
+    </a>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="rounded-2xl border-2 border-dashed border-gray-200 bg-white py-16 text-center dark:border-gray-800 dark:bg-gray-900">
+    <h3 class="mb-1 text-sm font-bold text-gray-700 dark:text-gray-300">Belum ada data untuk direkap</h3>
+    <p class="text-xs text-gray-400 dark:text-gray-500">Laporan akan muncul setelah ada video yang selesai dianalisis sentimennya.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block extra_js %}{% endblock %}

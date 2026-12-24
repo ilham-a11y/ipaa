@@ -1,0 +1,237 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap");
+@import "tailwindcss";
+
+/* Tailwind v4 default-nya pakai media query prefers-color-scheme untuk dark mode.
+   Kita override supaya dark mode dikontrol oleh class .dark di <html>
+   (di-toggle lewat tombol + Alpine.js + localStorage), bukan setting OS user. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Scan template Jinja2 Flask supaya Tailwind v4 (JIT) menemukan semua class yang dipakai */
+@source "../../app/templates/**/*.html";
+@source "../../app/static/**/*.js";
+
+/* Safelist: class warna dinamis yang dibangun dari variabel Jinja2
+   (mis. bg-{{ color }}-500) tidak terdeteksi oleh scanner literal Tailwind,
+   jadi di-paksa generate di sini untuk tiap warna yang dipakai dinamis.
+   Termasuk varian dark: dan opacity modifier (/15, /30) yang dipakai di toast. */
+@source inline("{,dark:}{from,to,bg,text,border}-{brand,success,error,warning,blue-light,gray}-{50,200,300,400,500,600,700}{,/15,/30,/40}");
+
+@theme {
+  --font-outfit: Outfit, sans-serif;
+
+  /* Brand colors — hijau (identitas SentimenJalan Bone) */
+  --color-brand-25: #f2faf6;
+  --color-brand-50: #e6f6ec;
+  --color-brand-100: #c6ecd4;
+  --color-brand-200: #99dcb3;
+  --color-brand-300: #65c88d;
+  --color-brand-400: #3aaf6c;
+  --color-brand-500: #16894a;
+  --color-brand-600: #0f7a40;
+  --color-brand-700: #0c6435;
+  --color-brand-800: #0a4f2b;
+  --color-brand-900: #084023;
+  --color-brand-950: #042513;
+
+  /* Gray scale */
+  --color-gray-25: #fcfcfd;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f2f4f7;
+  --color-gray-200: #e4e7ec;
+  --color-gray-300: #d0d5dd;
+  --color-gray-400: #98a2b3;
+  --color-gray-500: #667085;
+  --color-gray-600: #475467;
+  --color-gray-700: #344054;
+  --color-gray-800: #1d2939;
+  --color-gray-900: #101828;
+  --color-gray-950: #0c111d;
+  --color-gray-dark: #1a2231;
+
+  /* Success / positive */
+  --color-success-25: #f6fef9;
+  --color-success-50: #ecfdf3;
+  --color-success-100: #d1fadf;
+  --color-success-200: #a6f4c5;
+  --color-success-300: #6ce9a6;
+  --color-success-400: #32d583;
+  --color-success-500: #12b76a;
+  --color-success-600: #039855;
+  --color-success-700: #027a48;
+  --color-success-800: #05603a;
+  --color-success-900: #054f31;
+
+  /* Error / negative */
+  --color-error-25: #fffbfa;
+  --color-error-50: #fef3f2;
+  --color-error-100: #fee4e2;
+  --color-error-200: #fecdca;
+  --color-error-300: #fda29b;
+  --color-error-400: #f97066;
+  --color-error-500: #f04438;
+  --color-error-600: #d92d20;
+  --color-error-700: #b42318;
+  --color-error-800: #912018;
+  --color-error-900: #7a271a;
+
+  /* Warning / neutral */
+  --color-warning-25: #fffcf5;
+  --color-warning-50: #fffaeb;
+  --color-warning-100: #fef0c7;
+  --color-warning-200: #fedf89;
+  --color-warning-300: #fec84b;
+  --color-warning-400: #fdb022;
+  --color-warning-500: #f79009;
+  --color-warning-600: #dc6803;
+  --color-warning-700: #b54708;
+  --color-warning-800: #93370d;
+  --color-warning-900: #7a2e0e;
+
+  /* Blue-light (info) */
+  --color-blue-light-25: #f5fbff;
+  --color-blue-light-50: #f0f9ff;
+  --color-blue-light-100: #e0f2fe;
+  --color-blue-light-500: #0ba5ec;
+  --color-blue-light-600: #0086c9;
+
+  /* Theme font sizes */
+  --text-theme-xs: 0.75rem;
+  --text-theme-sm: 0.875rem;
+  --text-theme-md: 1rem;
+  --text-theme-xl: 1.25rem;
+  --text-title-sm: 1.5rem;
+  --text-title-md: 1.875rem;
+  --text-title-lg: 2.25rem;
+
+  /* Shadows */
+  --shadow-theme-xs: 0px 1px 2px 0px rgba(16, 24, 40, 0.05);
+  --shadow-theme-sm: 0px 1px 3px 0px rgba(16, 24, 40, 0.1),
+    0px 1px 2px 0px rgba(16, 24, 40, 0.06);
+  --shadow-theme-md: 0px 4px 8px -2px rgba(16, 24, 40, 0.1),
+    0px 2px 4px -2px rgba(16, 24, 40, 0.06);
+  --shadow-theme-lg: 0px 12px 16px -4px rgba(16, 24, 40, 0.08),
+    0px 4px 6px -2px rgba(16, 24, 40, 0.03);
+  --shadow-theme-xl: 0px 20px 24px -4px rgba(16, 24, 40, 0.08),
+    0px 8px 8px -4px rgba(16, 24, 40, 0.03);
+
+  --z-index-1: 1;
+  --z-index-9: 9;
+  --z-index-99: 99;
+  --z-index-999: 999;
+  --z-index-9999: 9999;
+  --z-index-99999: 99999;
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    border-color: var(--color-gray-200, currentColor);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  body {
+    font-family: Outfit, sans-serif;
+    @apply relative bg-gray-50 text-base font-normal text-gray-800;
+  }
+}
+
+/* ── Sidebar menu utilities (sama seperti TailAdmin asli) ── */
+@utility menu-item {
+  @apply text-theme-sm relative flex items-center gap-3 rounded-lg px-3 py-2 font-medium;
+}
+@utility menu-item-active {
+  @apply bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400;
+}
+@utility menu-item-inactive {
+  @apply text-gray-700 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-gray-300;
+}
+@utility menu-item-icon-active {
+  @apply fill-brand-500 dark:fill-brand-400;
+}
+@utility menu-item-icon-inactive {
+  @apply fill-gray-500 group-hover:fill-gray-700 dark:fill-gray-400 dark:group-hover:fill-gray-300;
+}
+@utility menu-item-arrow {
+  @apply absolute top-1/2 right-2.5 -translate-y-1/2;
+}
+@utility menu-item-arrow-active {
+  @apply stroke-brand-500 rotate-180;
+}
+@utility menu-item-arrow-inactive {
+  @apply stroke-gray-500 group-hover:stroke-gray-700;
+}
+@utility menu-dropdown-item {
+  @apply text-theme-sm relative flex items-center gap-3 rounded-lg px-3 py-2.5 font-medium;
+}
+@utility menu-dropdown-item-active {
+  @apply bg-brand-50 text-brand-500;
+}
+@utility menu-dropdown-item-inactive {
+  @apply text-gray-700 hover:bg-gray-100;
+}
+@utility no-scrollbar {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+@utility custom-scrollbar {
+  &::-webkit-scrollbar {
+    @apply size-1.5;
+  }
+  &::-webkit-scrollbar-track {
+    @apply rounded-full;
+  }
+  &::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-gray-200;
+  }
+}
+
+/* Sidebar hover-expand (collapsed -> full saat di-hover, desktop only) */
+.sidebar:hover {
+  width: 290px;
+}
+.sidebar:hover .logo {
+  display: block;
+}
+.sidebar:hover .logo-icon {
+  display: none;
+}
+.sidebar:hover .menu-group-title {
+  display: block;
+}
+.sidebar:hover .menu-group-icon {
+  display: none;
+}
+.sidebar:hover .menu-item-text {
+  display: inline;
+}
+.sidebar:hover .menu-item-arrow {
+  display: block;
+}
+.sidebar:hover .menu-dropdown {
+  display: flex;
+}
+
+/* Custom checkbox dipakai di beberapa tabel (opsional, future use) */
+.tableCheckbox:checked ~ span span {
+  opacity: 1;
+}
+.tableCheckbox:checked ~ span {
+  border-color: var(--color-brand-500);
+  background-color: var(--color-brand-500);
+}
+
+/* ── Animasi custom untuk halaman publik (ticker, fade-in) ── */
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

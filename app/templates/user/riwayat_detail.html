@@ -1,0 +1,266 @@
+{% extends "user/base_user.html" %}
+{% block title %}Detail Riwayat — SentimenJalan Bone{% endblock %}
+
+{% block user_content %}
+
+<div class="mx-auto max-w-4xl px-4 py-10 lg:px-8">
+
+  <a href="{{ url_for('main.riwayat') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-gray-400 hover:text-brand-600 dark:text-gray-500 dark:hover:text-brand-400">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M8 2.5L4.5 6.5 8 10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Kembali ke Riwayat
+  </a>
+
+  <!-- Header detail -->
+  <div class="relative mb-6 overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+    <div class="absolute inset-x-0 top-0 h-[3px] bg-brand-500"></div>
+
+    <div class="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+      <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide
+        {% if video.status == 'selesai' %}bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400
+        {% elif video.status == 'siap_dianalisis' %}bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400
+        {% elif video.status == 'crawling' %}bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400
+        {% else %}bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400{% endif %}">
+        <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+        {% if video.status == 'selesai' %}Selesai Dianalisis
+        {% elif video.status == 'siap_dianalisis' %}Siap Dianalisis
+        {% elif video.status == 'crawling' %}Sedang Crawling
+        {% else %}Gagal
+        {% endif %}
+      </span>
+      <div class="flex items-center gap-2">
+        {% if video.status in ('selesai', 'siap_dianalisis') %}
+        <button id="btnAnalisisUlang" onclick="analisisUlang({{ video.id }})"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-[11px] font-bold text-brand-600 transition hover:bg-brand-100 disabled:opacity-50 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-400">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M11 6.5a4.5 4.5 0 1 1-1.3-3.2M11 2v2.8H8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Analisis Ulang
+        </button>
+        {% endif %}
+        {% if current_user.is_authenticated %}
+        <form method="POST" action="{{ url_for('main.riwayat_hapus', video_id=video.id) }}"
+              onsubmit="return confirm('Hapus riwayat ini beserta semua komentarnya? Tindakan ini tidak dapat dibatalkan.');">
+          <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-error-200 bg-error-50 px-3 py-1.5 text-[11px] font-bold text-error-600 transition hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2.5 4h8M5 4V2.5h3V4M3.5 4l.5 7.5h5l.5-7.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Hapus
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="mb-3 break-all text-sm font-semibold text-gray-800 dark:text-white/90">{{ video.video_web_url or video.submitted_url }}</div>
+    <a href="{{ video.video_web_url or video.submitted_url }}" target="_blank" rel="noopener"
+       class="mb-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+      <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M4 7l5-5M9 2H6M9 2v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Buka video di TikTok
+    </a>
+    <div class="flex flex-wrap gap-5 text-xs text-gray-400 dark:text-gray-500">
+      <span class="flex items-center gap-1.5">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 3v3l2 1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/></svg>
+        Di-crawl {{ video.waktu_crawl.strftime('%d %b %Y, %H:%M') }}
+      </span>
+      {% if video.waktu_dianalisis %}
+      <span class="flex items-center gap-1.5">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6l2.5 2.5L9.5 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Dianalisis {{ video.waktu_dianalisis.strftime('%d %b %Y, %H:%M') }}
+      </span>
+      {% endif %}
+      <span class="flex items-center gap-1.5">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 9.5h8M3 9.5V5l3-2 3 2v4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {{ video.jumlah_komentar }} komentar
+      </span>
+    </div>
+  </div>
+
+  <div id="analisisUlangError" class="mb-5 hidden rounded-lg border-l-[3px] border-error-500 bg-error-50 px-3.5 py-2.5 text-[13px] text-error-700 dark:bg-error-500/10 dark:text-error-400"></div>
+
+  {% if video.dianalisis %}
+  <div class="mb-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    {% set vstats = [('Total', video.total_dianalisis, 'gray'), ('Positif', video.jumlah_positif, 'brand'), ('Negatif', video.jumlah_negatif, 'error'), ('Netral', video.jumlah_netral, 'warning')] %}
+    {% for label, val, color in vstats %}
+    <div class="rounded-lg border border-gray-200 bg-white p-3.5 text-center dark:border-gray-800 dark:bg-gray-900">
+      <div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">{{ label }}</div>
+      <div class="text-xl font-extrabold {% if color == 'gray' %}text-gray-800 dark:text-white/90{% else %}text-{{ color }}-500 dark:text-{{ color }}-400{% endif %}">{{ val }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="mb-7 flex h-[200px] items-end justify-center gap-8 px-4">
+    {% set vbars = [('Positif', video.pct_positif, video.jumlah_positif, 'brand'), ('Netral', video.pct_netral, video.jumlah_netral, 'warning'), ('Negatif', video.pct_negatif, video.jumlah_negatif, 'error')] %}
+    {% for label, pct, count, color in vbars %}
+    <div class="flex max-w-[120px] flex-1 flex-col items-center gap-2">
+      <div class="relative h-[90px] w-full overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
+        <div class="absolute inset-x-0 top-2 z-10 text-center text-[13px] font-extrabold text-{{ color }}-500 dark:text-{{ color }}-400">{{ pct }}%</div>
+        <div class="absolute inset-x-0 bottom-0 rounded-t-md bg-{{ color }}-500" style="height:{{ pct }}%;"></div>
+      </div>
+      <div class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ label }}</div>
+      <div class="text-[11px] text-gray-400 dark:text-gray-500">{{ count }} komentar</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="mb-6 rounded-xl border border-dashed border-gray-200 bg-white py-10 text-center text-sm text-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-500">
+    Video ini belum dianalisis sentimennya.
+  </div>
+  {% endif %}
+
+  <div class="mb-3.5 flex items-center justify-between">
+    <div class="text-sm font-semibold text-gray-800 dark:text-white/90">Daftar Komentar</div>
+    {% if video.dianalisis %}
+    <div class="flex items-center gap-2">
+      <span class="text-[11px] tracking-wide text-gray-400 dark:text-gray-500">TAMPILKAN TEKS</span>
+      <button id="toggleTeksDetailBtn" onclick="toggleTeksDetail()"
+              class="toggle-teks-btn rounded-full border border-gray-200 bg-gray-25 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500 transition dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400">ASLI</button>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-900">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-100 dark:border-gray-800">
+          <th class="w-9 px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+          <th id="thKomentarDetail" class="px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Komentar</th>
+          <th class="w-[110px] px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Sentimen</th>
+          <th class="w-[90px] px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Keyakinan</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyKomentarDetail" class="divide-y divide-gray-50 dark:divide-gray-800">
+        {% for k in komentar %}
+        <tr class="row-komentar-detail hover:bg-gray-25 dark:hover:bg-gray-800/50" data-page="{{ ((loop.index - 1) // 10) + 1 }}">
+          <td class="px-3.5 py-3 text-xs text-gray-400 dark:text-gray-500">{{ loop.index }}</td>
+          <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">
+            <span class="teks-asli">{{ k.full_text }}</span>
+            <span class="teks-norm hidden">{{ k.teks_normalisasi or k.full_text }}</span>
+            <div class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">@{{ k.unique_id or 'pengguna' }} &nbsp;&middot;&nbsp; {{ k.digg_count or 0 }} suka</div>
+          </td>
+          <td class="px-3.5 py-3">
+            {% if k.sentimen %}
+              <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold
+                {% if k.sentimen == 'positive' %}bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400
+                {% elif k.sentimen == 'negative' %}bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400
+                {% else %}bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400{% endif %}">
+                {% if k.sentimen == 'positive' %}Positif{% elif k.sentimen == 'negative' %}Negatif{% else %}Netral{% endif %}
+              </span>
+            {% elif video.dianalisis %}
+              <span class="inline-flex cursor-help items-center gap-1 rounded-full border border-dashed border-gray-200 bg-gray-25 px-2.5 py-1 text-[11px] font-semibold text-gray-400 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-500"
+                    title="Komentar hanya berisi emoji/simbol, tidak ada teks untuk dianalisis">Tanpa teks</span>
+            {% else %}
+              <span class="text-[11px] italic text-gray-400 dark:text-gray-500">belum dianalisis</span>
+            {% endif %}
+          </td>
+          <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">{% if k.confidence %}{{ k.confidence }}%{% else %}&mdash;{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-5 flex flex-wrap items-center justify-center gap-1.5" id="pgKomentarDetail"></div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let halamanAktifDetail = 1;
+const PER_HALAMAN_DETAIL = 10;
+
+const pgBtnCls = 'flex h-8 min-w-[32px] items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition';
+const pgInactiveCls = 'border-gray-200 text-brand-600 hover:bg-brand-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/15';
+const pgActiveCls   = 'border-brand-500 bg-brand-500 text-white';
+const pgDisabledCls = 'border-gray-100 text-gray-300 cursor-not-allowed dark:border-gray-800 dark:text-gray-600';
+
+function renderPaginasiDetail() {
+  const semuaBaris = document.querySelectorAll('.row-komentar-detail');
+  const totalItem = semuaBaris.length;
+  const totalHalaman = Math.max(1, Math.ceil(totalItem / PER_HALAMAN_DETAIL));
+  if (halamanAktifDetail > totalHalaman) halamanAktifDetail = totalHalaman;
+
+  semuaBaris.forEach(row => {
+    const pageRow = parseInt(row.dataset.page, 10);
+    row.style.display = (pageRow === halamanAktifDetail) ? '' : 'none';
+  });
+
+  const container = document.getElementById('pgKomentarDetail');
+  if (totalHalaman <= 1) { container.innerHTML = ''; return; }
+
+  let html = `<button class="${pgBtnCls} ${halamanAktifDetail === 1 ? pgDisabledCls : pgInactiveCls}" ${halamanAktifDetail === 1 ? 'disabled' : ''} data-page="${halamanAktifDetail - 1}">‹</button>`;
+  const range = [];
+  for (let p = 1; p <= totalHalaman; p++) {
+    if (p === 1 || p === totalHalaman || Math.abs(p - halamanAktifDetail) <= 1) range.push(p);
+    else if (range[range.length - 1] !== '...') range.push('...');
+  }
+  range.forEach(p => {
+    if (p === '...') { html += `<span class="flex h-8 min-w-[32px] items-center justify-center text-xs text-gray-300 dark:text-gray-600">...</span>`; }
+    else { html += `<button class="${pgBtnCls} ${p === halamanAktifDetail ? pgActiveCls : pgInactiveCls}" data-page="${p}">${p}</button>`; }
+  });
+  html += `<button class="${pgBtnCls} ${halamanAktifDetail === totalHalaman ? pgDisabledCls : pgInactiveCls}" ${halamanAktifDetail === totalHalaman ? 'disabled' : ''} data-page="${halamanAktifDetail + 1}">›</button>`;
+  container.innerHTML = html;
+
+  container.querySelectorAll('button[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = parseInt(btn.dataset.page, 10);
+      if (target >= 1 && target <= totalHalaman) {
+        halamanAktifDetail = target;
+        renderPaginasiDetail();
+      }
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', renderPaginasiDetail);
+
+function toggleTeksDetail() {
+  const asliEls = document.querySelectorAll('.teks-asli');
+  const normEls = document.querySelectorAll('.teks-norm');
+  const btn = document.getElementById('toggleTeksDetailBtn');
+  const th  = document.getElementById('thKomentarDetail');
+
+  const sedangNormalisasi = btn.classList.contains('mode-norm');
+
+  if (sedangNormalisasi) {
+    asliEls.forEach(el => el.classList.remove('hidden'));
+    normEls.forEach(el => el.classList.add('hidden'));
+    btn.textContent = 'ASLI';
+    btn.className = 'toggle-teks-btn rounded-full border border-gray-200 bg-gray-25 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500 transition dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400';
+    th.textContent = 'Komentar';
+  } else {
+    asliEls.forEach(el => el.classList.add('hidden'));
+    normEls.forEach(el => el.classList.remove('hidden'));
+    btn.textContent = 'NORMALISASI';
+    btn.className = 'toggle-teks-btn mode-norm rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide transition border-brand-300 bg-brand-50 text-brand-600 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-400';
+    th.textContent = 'Komentar (Ternormalisasi)';
+  }
+}
+
+async function analisisUlang(videoId) {
+  const btn = document.getElementById('btnAnalisisUlang');
+  const errorBox = document.getElementById('analisisUlangError');
+  errorBox.classList.add('hidden');
+
+  btn.disabled = true;
+  const originalHTML = btn.innerHTML;
+  btn.innerHTML = '<svg class="animate-spin" width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="8 24"/></svg> Menganalisis ulang...';
+
+  try {
+    const res = await fetch(`/api/analisis-crawl/${videoId}`, { method: 'POST' });
+    const data = await res.json();
+
+    if (!res.ok) {
+      errorBox.textContent = data.error || 'Gagal menganalisis ulang.';
+      errorBox.classList.remove('hidden');
+      btn.disabled = false;
+      btn.innerHTML = originalHTML;
+      return;
+    }
+
+    window.location.reload();
+  } catch (e) {
+    errorBox.textContent = 'Gagal menghubungi server. Coba lagi.';
+    errorBox.classList.remove('hidden');
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }
+}
+</script>
+{% endblock %}

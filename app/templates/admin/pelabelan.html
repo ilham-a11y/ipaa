@@ -1,0 +1,472 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Pelabelan IndoBERT — Admin{% endblock %}
+{% block page_title %}Pelabelan IndoBERT{% endblock %}
+
+{% block admin_content %}
+
+{# ════════════════════════════════════════════════════════
+   FULL-PAGE OVERLAY — muncul saat proses pelabelan berjalan
+   Mengunci seluruh halaman supaya user tidak bisa klik apapun
+════════════════════════════════════════════════════════ #}
+<div id="lockOverlay"
+     class="fixed inset-0 z-[99999] hidden flex-col items-center justify-center bg-gray-900/80 backdrop-blur-sm">
+
+  {# Card progress di tengah layar #}
+  <div class="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-theme-xl dark:bg-gray-800">
+
+    {# Spinner #}
+    <div class="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-500/15">
+      <svg class="animate-spin text-brand-500" width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <circle cx="20" cy="20" r="16" stroke="currentColor" stroke-width="3" stroke-dasharray="60 40" opacity="0.2"/>
+        <path d="M20 4a16 16 0 0 1 16 16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <h3 class="mb-1 text-lg font-bold text-gray-800 dark:text-white/90">Pelabelan Sedang Berjalan</h3>
+    <p class="mb-1 text-xs text-gray-400 dark:text-gray-500">mdhugol/indonesia-bert-sentiment-classification</p>
+
+    {# Progress bar #}
+    <div class="my-5">
+      <div class="mb-2 flex items-center justify-between text-xs">
+        <span id="overlayLabel" class="font-semibold text-brand-600 dark:text-brand-400">Memproses...</span>
+        <span id="overlayCount" class="text-gray-400 dark:text-gray-500">0/0</span>
+      </div>
+      <div class="h-3 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+        <div id="overlayBar"
+             class="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-400 transition-all duration-500"
+             style="width:0%;"></div>
+      </div>
+      <div class="mt-1.5 text-right text-[11px] font-semibold text-brand-500" id="overlayPct">0%</div>
+    </div>
+
+    <p class="text-xs text-gray-400 dark:text-gray-500">
+      Harap tunggu dan jangan menutup atau merefresh halaman ini.<br>
+      Proses akan selesai otomatis.
+    </p>
+
+    {# Estimasi waktu #}
+    <div id="overlayEta" class="mt-3 text-[11px] text-gray-300 dark:text-gray-600"></div>
+
+    {# Tombol paksa berhenti — muncul setelah 60 detik tanpa progress #}
+    <div id="overlayStuckWarn" class="hidden mt-4">
+      <div class="mb-3 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400">
+        ⚠️ Proses sepertinya macet. Ini bisa terjadi saat model pertama kali dimuat (butuh 1-2 menit). Tunggu sebentar atau paksa berhenti untuk coba ulang.
+      </div>
+      <form method="POST" action="/admin/pelabelan/reset-job">
+        <button type="submit"
+                class="w-full rounded-lg border border-error-300 bg-error-50 px-4 py-2 text-xs font-semibold text-error-600 hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+          Paksa Berhenti & Coba Ulang
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ── Banner: belum ada dataset ── #}
+{% if not dataset %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+  <svg class="mt-0.5 shrink-0 text-warning-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="currentColor"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-warning-700 dark:text-warning-400">Belum ada dataset</p>
+    <p class="text-xs text-warning-600">Upload CSV dan jalankan preprocessing terlebih dahulu.</p>
+  </div>
+</div>
+
+{% elif not dataset.sudah_preprocessed %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-500/10">
+  <svg class="mt-0.5 shrink-0 text-warning-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 1.67c.34 0 .66.18.83.48l8 14.17a.96.96 0 0 1-.83 1.43H1.99a.96.96 0 0 1-.83-1.43l8-14.17c.17-.3.49-.48.84-.48Zm0 5.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 6.5a.83.83 0 1 0 0 1.66.83.83 0 0 0 0-1.66Z" fill="currentColor"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-warning-700 dark:text-warning-400">Preprocessing belum dijalankan</p>
+    <p class="text-xs text-warning-600">Jalankan preprocessing terlebih dahulu di menu <a href="{{ url_for('admin.preprocessing') }}" class="font-bold underline">Preprocessing</a>.</p>
+  </div>
+</div>
+
+{% else %}
+
+{# ── Warning: package transformers ── #}
+{% if not model_tersedia %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-error-200 bg-error-50 p-4 dark:border-error-500/30 dark:bg-error-500/10">
+  <svg class="mt-0.5 shrink-0 text-error-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.75.75 0 0 1 .75.75v3.96a.75.75 0 0 1-1.5 0V7.21a.75.75 0 0 1 .75-.75Zm.01 6.95a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Z" fill="#D92D20"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Package <code>transformers</code> belum terinstall</p>
+    <p class="mt-1 font-mono text-xs text-error-600 dark:text-error-500">pip install transformers torch sentencepiece</p>
+  </div>
+</div>
+{% endif %}
+
+{# ── Info Model ── #}
+<div class="mb-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+  <div class="mb-3 text-xs font-bold uppercase tracking-wider text-brand-500 dark:text-brand-400">Tahap 03 — Pelabelan Otomatis</div>
+  <div class="flex items-start gap-4">
+    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-light-500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4M12 16h.01" stroke-linecap="round"/></svg>
+    </div>
+    <div>
+      <p class="text-sm font-bold text-gray-800 dark:text-white/90">mdhugol/indonesia-bert-sentiment-classification</p>
+      <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
+        IndoBERT fine-tuned untuk analisis sentimen Bahasa Indonesia.
+        Output: <span class="font-semibold text-success-600 dark:text-success-400">positive</span> ·
+                <span class="font-semibold text-warning-600 dark:text-warning-400">neutral</span> ·
+                <span class="font-semibold text-error-600 dark:text-error-400">negative</span>
+      </p>
+    </div>
+  </div>
+</div>
+
+{# ── Stat Cards ── #}
+<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Data</div>
+    <div class="text-2xl font-extrabold text-gray-800 dark:text-white/90" id="statTotal">{{ '{:,}'.format(stats.total) }}</div>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Siap Dilabeli</div>
+    <div class="text-2xl font-extrabold text-brand-500 dark:text-brand-400">{{ '{:,}'.format(stats.siap) }}</div>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Sudah Dilabeli</div>
+    <div class="text-2xl font-extrabold text-success-600 dark:text-success-400" id="statSudah">{{ '{:,}'.format(stats.sudah) }}</div>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Positif / Netral / Negatif</div>
+    <div class="flex items-baseline gap-1 text-sm font-extrabold">
+      <span class="text-success-600 dark:text-success-400" id="statPos">{{ stats.positive }}</span>
+      <span class="text-gray-300">/</span>
+      <span class="text-warning-600 dark:text-warning-400" id="statNeu">{{ stats.neutral }}</span>
+      <span class="text-gray-300">/</span>
+      <span class="text-error-600 dark:text-error-400" id="statNeg">{{ stats.negative }}</span>
+    </div>
+  </div>
+</div>
+
+{# ── Status selesai / gagal (dari job terakhir) ── #}
+{% if job and job.status == 'gagal' %}
+<div class="mb-5 flex items-start gap-3 rounded-xl border border-error-200 bg-error-50 p-4 dark:border-error-500/30 dark:bg-error-500/10">
+  <svg class="mt-0.5 shrink-0 text-error-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.75.75 0 0 1 .75.75v3.96a.75.75 0 0 1-1.5 0V7.21a.75.75 0 0 1 .75-.75Zm.01 6.95a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Z" fill="#D92D20"/></svg>
+  <div>
+    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Pelabelan sebelumnya gagal</p>
+    {% if job.error_message %}
+    <p class="mt-0.5 font-mono text-xs text-error-600 dark:text-error-500">{{ job.error_message }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{# ── Tombol Mulai ── #}
+<div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+  <div class="flex items-center justify-between">
+    <div>
+      <p class="text-sm font-semibold text-gray-800 dark:text-white/90">
+        {% if dataset.sudah_labeled %}Pelabelan sudah selesai{% else %}Siap dilabeli{% endif %}
+      </p>
+      <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
+        {% if dataset.sudah_labeled %}
+          Kamu bisa jalankan ulang untuk memperbarui label.
+        {% else %}
+          {{ '{:,}'.format(stats.siap) }} item siap dilabeli menggunakan IndoBERT.
+        {% endif %}
+      </p>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin.pelabelan_mulai') }}" id="formMulai">
+      <button type="button" id="btnMulai"
+              {% if not model_tersedia or stats.siap == 0 %}disabled{% endif %}
+              onclick="konfirmasiMulai()"
+              class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="7" y1="7" x2="7.01" y2="7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        {% if dataset.sudah_labeled %}Labeli Ulang{% else %}Mulai Pelabelan{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+
+{# ── Langkah Selanjutnya ── #}
+{% if dataset.sudah_labeled %}
+<div class="mt-5 flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+  <div>
+    <p class="text-sm font-semibold text-brand-700 dark:text-brand-300">✓ Pelabelan selesai!</p>
+    <p class="text-xs text-brand-600 dark:text-brand-400">Lanjutkan ke tahap berikutnya: Training Model SVM.</p>
+  </div>
+  <a href="{{ url_for('admin.training') }}"
+     class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-xs font-bold text-white hover:bg-brand-600">
+    Lanjut ke Training
+    <svg width="12" height="12" viewBox="0 0 20 20" fill="none"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</div>
+{% endif %}
+
+{# ── Tabel Hasil Pelabelan dengan Pagination ── #}
+{% if items and stats.sudah > 0 %}
+<div class="mt-6">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+      Hasil Pelabelan
+      <span class="ml-1 text-xs font-normal text-gray-400">({{ items.total }} data)</span>
+    </p>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-xs text-gray-400 dark:text-gray-500">Filter:</span>
+      {% for val, label, color in [
+        ('semua',    'Semua',   'gray'),
+        ('positive', 'Positif', 'success'),
+        ('neutral',  'Netral',  'warning'),
+        ('negative', 'Negatif', 'error'),
+        ('unlabeled','Belum Dilabeli', 'blue-light'),
+      ] %}
+      <a href="{{ url_for('admin.pelabelan', filter=val, page=1) }}"
+         class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition
+                {% if filter_label == val %}bg-{{ color }}-500 text-white{% else %}border border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5{% endif %}">
+        {{ label }}
+        {% if val == 'positive' %}<span class="ml-1 opacity-75">({{ stats.positive }})</span>
+        {% elif val == 'neutral' %}<span class="ml-1 opacity-75">({{ stats.neutral }})</span>
+        {% elif val == 'negative' %}<span class="ml-1 opacity-75">({{ stats.negative }})</span>
+        {% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="border-b border-gray-100 bg-gray-25 dark:border-gray-800 dark:bg-gray-800/50">
+            <th class="w-10 px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+            <th class="px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Teks Asli</th>
+            <th class="w-[30%] px-4 py-3 text-left font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Teks Preprocessed</th>
+            <th class="w-24 px-4 py-3 text-center font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Sentimen</th>
+            <th class="w-20 px-4 py-3 text-center font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Confidence</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+          {% for item in items.items %}
+          <tr class="hover:bg-gray-25 dark:hover:bg-gray-800/40">
+            <td class="px-4 py-3 text-gray-400 dark:text-gray-500">{{ (items.page - 1) * 10 + loop.index }}</td>
+            <td class="px-4 py-3">
+              <p class="line-clamp-2 leading-relaxed text-gray-700 dark:text-gray-300">{{ item.teks_asli }}</p>
+              <p class="mt-0.5 text-[10px] text-gray-400 dark:text-gray-500">@{{ item.username or '-' }}</p>
+            </td>
+            <td class="px-4 py-3">
+              {% if item.teks_preprocessed %}
+              <p class="line-clamp-2 leading-relaxed text-gray-500 dark:text-gray-400">{{ item.teks_preprocessed }}</p>
+              {% else %}
+              <span class="italic text-gray-300 dark:text-gray-600">–</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-center">
+              {% if item.sentimen == 'positive' %}
+              <span class="inline-flex items-center rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-bold text-success-600 dark:bg-success-500/15 dark:text-success-400">Positif</span>
+              {% elif item.sentimen == 'negative' %}
+              <span class="inline-flex items-center rounded-full bg-error-50 px-2 py-0.5 text-[10px] font-bold text-error-600 dark:bg-error-500/15 dark:text-error-400">Negatif</span>
+              {% elif item.sentimen == 'neutral' %}
+              <span class="inline-flex items-center rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-bold text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Netral</span>
+              {% else %}
+              <span class="text-[10px] italic text-gray-300 dark:text-gray-600">–</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-center text-gray-500 dark:text-gray-400">
+              {{ '%.1f'|format(item.confidence * 100) ~ '%' if item.confidence else '–' }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# Pagination #}
+    {% if items.pages > 1 %}
+    <div class="flex items-center justify-between border-t border-gray-100 px-4 py-3 dark:border-gray-800">
+      <span class="text-xs text-gray-400 dark:text-gray-500">
+        {{ (items.page-1)*10+1 }}–{{ [items.page*10, items.total]|min }} dari {{ '{:,}'.format(items.total) }} data
+      </span>
+      <div class="flex gap-1">
+        <a href="{{ url_for('admin.pelabelan', page=items.prev_num, filter=filter_label) if items.has_prev else '#' }}"
+           class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                  {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' if items.has_prev else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800' }}">‹</a>
+        {% for p in items.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+          {% if p %}
+            <a href="{{ url_for('admin.pelabelan', page=p, filter=filter_label) }}"
+               class="flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold transition
+                      {{ 'bg-brand-500 border-brand-500 text-white' if p == items.page else 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' }}">{{ p }}</a>
+          {% else %}
+            <span class="flex h-8 w-8 items-center justify-center text-xs text-gray-300">…</span>
+          {% endif %}
+        {% endfor %}
+        <a href="{{ url_for('admin.pelabelan', page=items.next_num, filter=filter_label) if items.has_next else '#' }}"
+           class="flex h-8 w-8 items-center justify-center rounded-lg border text-sm transition
+                  {{ 'border-gray-200 text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400' if items.has_next else 'cursor-not-allowed border-gray-100 text-gray-300 dark:border-gray-800' }}">›</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if dataset and dataset.sudah_preprocessed %}
+<script>
+(function () {
+  const datasetId     = {{ dataset.id }};
+  const urlMulai      = "{{ url_for('admin.pelabelan_mulai') }}";
+  const overlay      = document.getElementById('lockOverlay');
+  const overlayBar   = document.getElementById('overlayBar');
+  const overlayLabel = document.getElementById('overlayLabel');
+  const overlayCount = document.getElementById('overlayCount');
+  const overlayPct   = document.getElementById('overlayPct');
+  const overlayEta   = document.getElementById('overlayEta');
+  const stuckWarn    = document.getElementById('overlayStuckWarn');
+  const btnMulai     = document.getElementById('btnMulai');
+
+  let pollTimer      = null;
+  let startTime      = null;
+  let lastProgress   = -1;
+  let lastChangeTime = Date.now();
+  const STUCK_MS     = 90000; // 90 detik tanpa progress = kemungkinan stuck
+
+  // ── Tampilkan / sembunyikan overlay ──────────────────────────────────────
+  function showOverlay() {
+    overlay.classList.remove('hidden');
+    overlay.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+    if (btnMulai) btnMulai.disabled = true;
+  }
+
+  function hideOverlay() {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('flex');
+    document.body.style.overflow = '';
+    if (btnMulai) btnMulai.disabled = false;
+  }
+
+  // ── Update angka di overlay ───────────────────────────────────────────────
+  function updateOverlay(data) {
+    const pct = data.pct || 0;
+    overlayBar.style.width   = pct + '%';
+    overlayPct.textContent   = pct + '%';
+    overlayCount.textContent = (data.sudah || 0) + ' / ' + (data.total || 0) + ' data';
+    overlayLabel.textContent = 'Memproses data ke-' + (data.sudah || 0) + '...';
+
+    if (startTime && data.sudah > 0 && data.total > 0) {
+      const elapsed = (Date.now() - startTime) / 1000;
+      const rate    = data.sudah / elapsed;
+      const sisa    = data.total - data.sudah;
+      const etaSec  = Math.round(sisa / rate);
+      if (etaSec > 0 && rate > 0) {
+        const mnt = Math.floor(etaSec / 60);
+        const dtk = etaSec % 60;
+        overlayEta.textContent = mnt > 0
+          ? `Estimasi selesai: ~${mnt} menit ${dtk} detik`
+          : `Estimasi selesai: ~${dtk} detik`;
+      }
+    }
+  }
+
+  // ── Polling ───────────────────────────────────────────────────────────────
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function startPolling() {
+    if (pollTimer) return;
+    startTime = startTime || Date.now();
+
+    pollTimer = setInterval(async () => {
+      try {
+        const res  = await fetch(`/admin/api/labeling-progress/${datasetId}`);
+        const data = await res.json();
+
+        if (data.status === 'running') {
+          updateOverlay(data);
+
+          // Deteksi stuck: progress tidak berubah > STUCK_MS
+          if (data.sudah !== lastProgress) {
+            lastProgress   = data.sudah;
+            lastChangeTime = Date.now();
+            if (stuckWarn) stuckWarn.classList.add('hidden');
+          } else if (Date.now() - lastChangeTime > STUCK_MS) {
+            if (stuckWarn) stuckWarn.classList.remove('hidden');
+            overlayLabel.textContent = '⚠️ Proses mungkin macet — lihat opsi di bawah';
+          }
+
+        } else if (data.status === 'selesai') {
+          updateOverlay({ ...data, pct: 100 });
+          overlayLabel.textContent = '✓ Pelabelan selesai! Memuat ulang...';
+          if (overlayEta) overlayEta.textContent = '';
+          stopPolling();
+          setTimeout(() => location.reload(), 1500);
+
+        } else if (data.status === 'gagal') {
+          hideOverlay();
+          stopPolling();
+          alert('Pelabelan dihentikan: ' + (data.error_message || 'Silakan coba ulang.'));
+          location.reload();
+
+        } else {
+          // idle
+          hideOverlay();
+          stopPolling();
+        }
+      } catch (e) { /* abaikan error jaringan */ }
+    }, 2000);
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────
+  (async function init() {
+    try {
+      const res  = await fetch(`/admin/api/labeling-progress/${datasetId}`);
+      const data = await res.json();
+      if (data.status === 'running') {
+        showOverlay();
+        updateOverlay(data);
+        lastProgress = data.sudah;
+        startPolling();
+      }
+    } catch (e) {}
+  })();
+
+  // ── Konfirmasi & submit ───────────────────────────────────────────────────
+  window.konfirmasiMulai = async function () {
+    const sudah = {{ stats.sudah }};
+    if (sudah > 0) {
+      if (!confirm(
+        'Data yang sudah dilabeli (' + sudah + ' item) akan di-reset dan dilabeli ulang.\n\n' +
+        'Proses ini memakan waktu cukup lama.\n\nLanjutkan?'
+      )) return;
+    }
+
+    // Tampilkan overlay DULU sebelum submit
+    showOverlay();
+    overlayLabel.textContent = 'Mempersiapkan proses pelabelan...';
+    if (overlayEta) overlayEta.textContent = 'Menginisialisasi model IndoBERT... (30-60 detik pertama kali)';
+    if (btnMulai) btnMulai.disabled = true;
+
+    try {
+      // Submit via fetch — overlay tidak hilang karena tidak ada page reload
+      await fetch(urlMulai, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        redirect: 'manual',
+      });
+    } catch (e) { /* abaikan */ }
+
+    // Mulai polling setelah 2 detik
+    setTimeout(() => {
+      lastProgress   = -1;
+      lastChangeTime = Date.now();
+      startPolling();
+    }, 2000);
+  };
+
+  // Cegah tutup tab saat proses berjalan
+  window.addEventListener('beforeunload', function (e) {
+    if (pollTimer) {
+      e.preventDefault();
+      e.returnValue = 'Pelabelan IndoBERT sedang berjalan. Yakin ingin meninggalkan halaman?';
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

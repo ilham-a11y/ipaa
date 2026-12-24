@@ -1,0 +1,668 @@
+{% extends "user/base_user.html" %}
+{% block title %}SentimenJalan Bone — Analisis Sentimen Infrastruktur Jalan Kabupaten Bone{% endblock %}
+
+{% block user_content %}
+
+<!-- ════════════════ HERO ════════════════ -->
+<section class="relative overflow-hidden bg-gray-900 dark:bg-gray-950">
+  <div class="absolute inset-0 opacity-[0.04]" style="background-image: radial-gradient(circle, #fff 1px, transparent 1px); background-size: 32px 32px;"></div>
+  <div class="absolute left-0 top-0 h-40 w-[3px] bg-brand-500"></div>
+
+  <div class="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-16 px-4 py-16 lg:grid-cols-[1fr_440px] lg:gap-20 lg:px-8 lg:py-24">
+
+    <div>
+      <div class="mb-5 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-brand-400">
+        <span class="h-px w-5 bg-brand-400"></span>
+        Analisis Sentimen Media Sosial
+      </div>
+      <h1 class="mb-4 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-[44px]">
+        Opini Masyarakat terhadap <span class="text-brand-400">Infrastruktur Jalan</span> Kabupaten Bone
+      </h1>
+      <p class="mb-8 max-w-lg text-sm leading-relaxed text-gray-400">
+        Sistem menganalisis sentimen dari data Twitter menggunakan algoritma
+        <strong class="font-semibold text-gray-200">Support Vector Machine (SVM)</strong> — mengklasifikasikan teks menjadi
+        positif, netral, atau negatif secara otomatis.
+      </p>
+      <div class="mb-9 flex flex-wrap gap-2">
+        {% for tag in ['Support Vector Machine', 'TF-IDF', 'NLP', 'Bahasa Indonesia', 'Kabupaten Bone'] %}
+        <span class="rounded border border-white/10 px-3 py-1 text-[10px] font-medium tracking-wide text-gray-400">{{ tag }}</span>
+        {% endfor %}
+      </div>
+      <a href="#analisis" class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-7 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-600">
+        <svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="4.5"/><path d="M10 10l2.5 2.5"/></svg>
+        Coba Analisis Sekarang
+      </a>
+    </div>
+
+    <!-- Stats panel -->
+    <div class="flex flex-col gap-3">
+      {% if dataset %}
+      <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-7">
+        <div class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-white/30">Total Data Tweet</div>
+        <div class="mb-1 text-5xl font-extrabold tracking-tight text-white">{{ '{:,}'.format(stats.total|default(0)) }}</div>
+        <div class="mb-6 text-xs text-white/35">
+          tweet teranalisis{% if metrik %} &nbsp;·&nbsp; Akurasi <strong class="text-brand-400">{{ metrik.akurasi }}%</strong>{% endif %}
+        </div>
+        <div class="flex flex-col gap-2.5">
+          {% for label, pct, color in [('Positif', stats.pct_pos|default(0), 'brand'), ('Netral', stats.pct_neu|default(0), 'warning'), ('Negatif', stats.pct_neg|default(0), 'error')] %}
+          <div class="flex items-center gap-2.5">
+            <span class="w-11 text-right text-[10px] font-medium text-white/40">{{ label }}</span>
+            <div class="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+              <div class="h-full rounded-full bg-{{ color }}-500" style="width:{{ pct }}%;"></div>
+            </div>
+            <span class="w-9 text-[11px] font-semibold text-white/40">{{ pct }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-lg border border-white/[0.07] bg-white/[0.04] p-4 text-center">
+          <div class="mb-1 text-2xl font-bold tracking-tight text-brand-400">{{ stats.positif|default(0) }}</div>
+          <div class="text-[9px] font-semibold uppercase tracking-wider text-white/35">Positif</div>
+        </div>
+        <div class="rounded-lg border border-white/[0.07] bg-white/[0.04] p-4 text-center">
+          <div class="mb-1 text-2xl font-bold tracking-tight text-error-400">{{ stats.negatif|default(0) }}</div>
+          <div class="text-[9px] font-semibold uppercase tracking-wider text-white/35">Negatif</div>
+        </div>
+        <div class="rounded-lg border border-white/[0.07] bg-white/[0.04] p-4 text-center">
+          <div class="mb-1 text-2xl font-bold tracking-tight text-warning-400">{{ stats.netral|default(0) }}</div>
+          <div class="text-[9px] font-semibold uppercase tracking-wider text-white/35">Netral</div>
+        </div>
+        <div class="rounded-lg border border-white/[0.07] bg-white/[0.04] p-4 text-center">
+          <div class="mb-1 text-2xl font-bold tracking-tight" style="color:#60A5FA;">{{ '{:,}'.format(jumlah_akun|default(0)) }}</div>
+          <div class="text-[9px] font-semibold uppercase tracking-wider text-white/35">Akun</div>
+        </div>
+      </div>
+      {% else %}
+      <div class="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-10 text-center">
+        <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-dashed border-white/15">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <p class="text-xs leading-relaxed text-white/30">Belum ada dataset aktif.<br/>Upload data melalui panel Admin.</p>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+</section>
+<!-- ════════════════ END HERO ════════════════ -->
+
+<!-- ════════════════ TICKER ════════════════ -->
+<div class="overflow-hidden bg-brand-500 py-2.5">
+  <div class="flex w-max animate-[ticker_32s_linear_infinite] whitespace-nowrap">
+    {% for i in range(2) %}
+    {% for label in ['Kabupaten Bone', 'Sulawesi Selatan', 'Support Vector Machine', 'Analisis Sentimen', 'NLP Bahasa Indonesia', 'TF-IDF Vectorizer', 'Infrastruktur Jalan', 'Data Twitter', 'Machine Learning', 'Klasifikasi Teks'] %}
+    <span class="px-8 text-[11px] font-semibold uppercase tracking-wider text-white/85 after:ml-8 after:opacity-40 after:content-['·']">{{ label }}</span>
+    {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+<!-- ════════════════ END TICKER ════════════════ -->
+
+<!-- ════════════════ INSIGHT STRIP ════════════════ -->
+<div class="border-b border-gray-200 bg-white py-10 dark:border-gray-800 dark:bg-gray-900">
+  <div class="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-4 lg:grid-cols-5 lg:gap-0 lg:divide-x lg:divide-gray-200 lg:px-8 dark:lg:divide-gray-800">
+
+    {# Item statis #}
+    {% set insight_items = [
+      ('327', 'km', 'brand',      'Total Jalan Kabupaten', 'Jalan dalam pengawasan di seluruh wilayah Kab. Bone'),
+      ('27',  '',   'blue-light', 'Kecamatan',             'Cakupan kecamatan yang menjadi objek penelitian'),
+      ('3',   '',   'warning',    'Kelas Sentimen',         'Positif · Netral · Negatif'),
+      ('SVM', '',   'error',      'Algoritma Klasifikasi',  'Support Vector Machine dengan kernel RBF'),
+    ] %}
+    {% for num, unit, color, label, sub in insight_items %}
+    <div class="lg:px-9 {% if loop.first %}lg:pl-0{% endif %}">
+      <div class="mb-1.5 text-4xl font-bold tracking-tight text-{{ color }}-500">{{ num }}{% if unit %}<small class="text-xl">{{ unit }}</small>{% endif %}</div>
+      <div class="mb-1 text-sm font-semibold text-gray-800 dark:text-white/90">{{ label }}</div>
+      <div class="text-xs leading-relaxed text-gray-400 dark:text-gray-500">{{ sub }}</div>
+    </div>
+    {% endfor %}
+
+    {# Item dinamis: Jumlah Akun #}
+    <div class="lg:px-9">
+      <div class="mb-1.5 text-4xl font-bold tracking-tight text-blue-light-500">
+        {{ '{:,}'.format(jumlah_akun|default(0)) }}
+      </div>
+      <div class="mb-1 text-sm font-semibold text-gray-800 dark:text-white/90">Akun Pengguna</div>
+      <div class="text-xs leading-relaxed text-gray-400 dark:text-gray-500">
+        {% if jumlah_akun > 0 %}
+          Username unik dalam data training
+        {% else %}
+          Belum ada data training aktif
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+<!-- ════════════════ END INSIGHT STRIP ════════════════ -->
+
+<!-- ════════════════ KONTEKS SECTION ════════════════ -->
+<section class="relative overflow-hidden bg-gray-800 py-20 dark:bg-gray-950">
+  <div class="absolute -right-20 -top-20 h-96 w-96 rounded-full" style="background: radial-gradient(circle, rgba(22,137,74,.12) 0%, transparent 70%);"></div>
+
+  <div class="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-16 px-4 lg:grid-cols-2 lg:gap-20 lg:px-8">
+    <!-- Text side -->
+    <div>
+      <div class="mb-4 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-brand-400">
+        <span class="h-px w-4 bg-brand-400"></span>
+        Latar Belakang
+      </div>
+      <h2 class="mb-5 text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-[34px]">
+        Mengapa <span class="text-brand-400">Suara Warga</span> itu Penting?
+      </h2>
+      <p class="mb-4 text-sm leading-relaxed text-gray-400">
+        Infrastruktur jalan adalah urat nadi ekonomi dan mobilitas masyarakat Kabupaten Bone.
+        Kerusakan jalan berdampak langsung pada <strong class="font-semibold text-gray-200">biaya logistik, akses layanan kesehatan,
+        dan kualitas hidup</strong> jutaan warga di 27 kecamatan.
+      </p>
+      <p class="mb-7 text-sm leading-relaxed text-gray-400">
+        Media sosial — telah menjadi ruang ekspresi publik yang jujur dan real-time.
+        Dengan memanfaatkan <strong class="font-semibold text-gray-200">Natural Language Processing</strong>, kita dapat mengubah
+        ribuan komentar tidak terstruktur menjadi data yang actionable bagi pengambil kebijakan.
+      </p>
+
+      <div class="flex flex-col gap-3.5">
+        {% set facts = [
+          ('brand', 'Partisipasi Warga Digital', 'komentar warga menjadi sumber data primer yang terus diperbarui', 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'),
+          ('warning', 'Basis Data Kebijakan', 'Hasil analisis dapat menjadi referensi prioritas perbaikan jalan berbasis aspirasi publik', 'M3 3v18h18M18 9l-6 6-3-3-6 6'),
+          ('blue-light', 'Cakupan Wilayah Luas', 'Data mencakup 27 kecamatan di Kabupaten Bone, Sulawesi Selatan', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3a14.5 14.5 0 0 1 4 9 14.5 14.5 0 0 1-4 9 14.5 14.5 0 0 1-4-9 14.5 14.5 0 0 1 4-9Z'),
+        ] %}
+        {% for color, title, desc, path in facts %}
+        <div class="flex items-start gap-3.5 rounded-xl border border-white/[0.07] bg-white/[0.04] p-4">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-{{ color }}-500">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="{{ path }}"/></svg>
+          </div>
+          <div>
+            <h4 class="mb-0.5 text-[13px] font-bold text-gray-200">{{ title }}</h4>
+            <p class="text-[11px] leading-relaxed text-gray-500">{{ desc }}</p>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Image mosaic -->
+    <div class="grid grid-cols-2 grid-rows-2 gap-2 overflow-hidden rounded-2xl" style="height: 408px;">
+      {% set mosaic = [
+        ('https://awsimages.detik.net.id/community/media/visual/2023/05/03/kondisi-jalan-di-kabupaten-bone-sulsel_169.jpeg?w=1200', 'Jalan Utama Bone', 'row-span-2'),
+        ('https://asset.kompas.com/crops/5wQ59gA5zJJLgoFVWSImFW3aYOE=/0x0:0x0/1200x800/data/photo/2023/04/04/642bf4c9271a7.jpg', 'Kondisi jalan rusak', ''),
+        ('https://awsimages.detik.net.id/community/media/visual/2023/11/27/sumpang-labbu_169.jpeg?w=1200', 'Proyek perbaikan jalan', ''),
+      ] %}
+      {% for src, caption, span in mosaic %}
+      <div class="relative overflow-hidden bg-white/[0.06] {{ span }}">
+        <img src="{{ src }}" alt="{{ caption }}" class="h-full w-full object-cover opacity-75 transition duration-300 hover:scale-105 hover:opacity-95"/>
+        <div class="absolute inset-x-0 bottom-0 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-white/80" style="background: linear-gradient(to top, rgba(13,17,23,.85) 0%, transparent 100%);">{{ caption }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<!-- ════════════════ END KONTEKS SECTION ════════════════ -->
+
+<!-- ════════════════ PIPELINE METODOLOGI ════════════════ -->
+<section class="bg-gray-50 py-20 dark:bg-gray-900">
+  <div class="mx-auto max-w-7xl px-4 lg:px-8">
+    <div class="mb-14 grid grid-cols-1 items-end gap-8 lg:grid-cols-2 lg:gap-20">
+      <div>
+        <div class="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-light-500">
+          <span class="h-px w-4 bg-blue-light-500"></span>
+          Metodologi
+        </div>
+        <h2 class="text-2xl font-bold tracking-tight text-gray-800 dark:text-white/90 sm:text-[28px]">Pipeline Analisis Data</h2>
+      </div>
+      <p class="max-w-md text-sm leading-relaxed text-gray-400 dark:text-gray-500">
+        Data mentah diproses melalui 5 tahap sebelum menghasilkan prediksi sentimen yang akurat.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900 sm:grid-cols-2 lg:grid-cols-5">
+      {% set pipeline = [
+        ('01', 'blue-light', 'Crawling', 'Pengumpulan data komentar dari berbagai sosmed dengan kata kunci jalan Bone', 'M23 3a10.9 10.9 0 0 1-3.14 1.53 4.48 4.48 0 0 0-7.86 3v1A10.66 10.66 0 0 1 3 4s-4 9 5 13a11.64 11.64 0 0 1-7 2c9 5 20 0 20-11.5a4.5 4.5 0 0 0-.08-.83A7.72 7.72 0 0 0 23 3z'),
+        ('02', 'brand', 'Preprocessing', 'Hapus noise, normalisasi slang, stopword Bahasa Indonesia', 'M4 7V4h16v3M9 20h6M12 4v16'),
+        ('03', 'warning', 'TF-IDF', 'Representasi numerik teks berbasis frekuensi term', 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'),
+        ('04', 'gray', 'Training SVM', 'Latih model dengan kernel RBF pada data berlabel', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4M12 16h.01'),
+        ('05', 'brand', 'Prediksi', 'Klasifikasi real-time: Positif · Netral · Negatif', 'M22 12h-4l-3 9L9 3l-3 9H2'),
+      ] %}
+      {% for num, color, label, sub, path in pipeline %}
+      <div class="relative border-b border-r border-gray-200 p-6 text-center transition hover:bg-gray-50 last:border-r-0 dark:border-gray-800 dark:hover:bg-white/5 sm:border-b-0 {% if loop.index in (1,3) %}sm:border-r{% else %}sm:border-r-0{% endif %} lg:border-r lg:last:border-r-0">
+        <div class="mb-2.5 text-[9px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">{{ num }}</div>
+        <div class="mx-auto mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-{{ color }}-500">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="{{ path }}"/></svg>
+        </div>
+        <div class="mb-1 text-[13px] font-bold text-gray-800 dark:text-white/90">{{ label }}</div>
+        <div class="text-[10px] leading-relaxed text-gray-400 dark:text-gray-500">{{ sub }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<!-- ════════════════ END PIPELINE METODOLOGI ════════════════ -->
+
+<!-- ════════════════ MAIN CONTENT ════════════════ -->
+<div class="mx-auto max-w-7xl px-4 lg:px-8">
+
+  <!-- ANALISIS: CRAWL TIKTOK -->
+  <div id="analisis" class="pt-16">
+    <div class="mb-8">
+      <div class="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-light-500">
+        <span class="h-px w-4 bg-blue-light-500"></span>
+        Coba Sistem
+      </div>
+      <h2 class="mb-2.5 text-2xl font-bold tracking-tight text-gray-800 dark:text-white/90 sm:text-[28px]">Analisis Komentar TikTok Secara Langsung</h2>
+      <p class="max-w-lg text-sm leading-relaxed text-gray-400 dark:text-gray-500">Masukkan link video TikTok untuk mengambil dan menganalisis sentimen komentarnya terhadap infrastruktur jalan.</p>
+    </div>
+
+    <div class="mb-8 rounded-2xl border border-gray-200 bg-white p-7 dark:border-gray-800 dark:bg-gray-900">
+
+      <div class="mb-2 flex flex-col gap-2.5 sm:flex-row">
+        <input type="text" id="ttUrlInput" placeholder="https://www.tiktok.com/@user/video/... atau https://vt.tiktok.com/..."
+               class="flex-1 rounded-lg border border-gray-200 bg-gray-25 px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-brand-400 focus:bg-white focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white"/>
+        <button id="btnCrawl" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v8m0 0L4 6.5M7 9.5l3-3M2 11.5h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Crawl Komentar
+        </button>
+      </div>
+      <div class="mb-5 text-xs text-gray-400 dark:text-gray-500">Hanya komentar utama (top-level) yang diambil. Hasil disimpan dan dapat dilihat kembali di halaman Riwayat.</div>
+
+      <!-- Status box -->
+      <div id="crawlStatusBox" class="mb-5 hidden items-center gap-3.5 rounded-xl border border-gray-200 bg-gray-25 p-4 dark:border-gray-700 dark:bg-gray-800/50">
+        <div class="h-[22px] w-[22px] shrink-0 animate-spin rounded-full border-[2.5px] border-gray-200 border-t-brand-500 dark:border-gray-700"></div>
+        <div>
+          <div id="crawlStatusText" class="text-sm text-gray-600 dark:text-gray-300"><strong class="text-gray-800 dark:text-white/90">Sedang mengambil komentar...</strong></div>
+          <div id="crawlStatusSub" class="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">Ini bisa memakan waktu hingga beberapa menit untuk video dengan banyak komentar.</div>
+        </div>
+      </div>
+
+      <!-- Error box -->
+      <div id="crawlErrorBox" class="mb-5 hidden rounded-lg border-l-[3px] border-error-500 bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/10 dark:text-error-400"></div>
+
+      <!-- Table wrap -->
+      <div id="crawlTableWrap" class="mt-2 hidden">
+        <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="text-sm font-semibold text-gray-800 dark:text-white/90">Komentar <span id="crawlJumlahLabel" class="font-normal text-gray-400 dark:text-gray-500"></span></div>
+          <div class="flex items-center gap-3.5">
+            <div id="toggleTeksWrap" class="hidden items-center gap-2">
+              <span class="text-[11px] tracking-wide text-gray-400 dark:text-gray-500">TAMPILKAN TEKS</span>
+              <button id="toggleTeksBtn" class="toggle-teks-btn rounded-full border border-gray-200 bg-gray-25 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500 transition dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400" onclick="toggleTeksCrawl()">ASLI</button>
+            </div>
+            <button class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50" id="btnAnalisisSentimen">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              Analisis Sentimen
+            </button>
+          </div>
+        </div>
+
+        <div id="ttResultWrap" class="mb-6 hidden">
+          <div id="ttStatGrid" class="mb-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4"></div>
+          <div id="ttVbarChart" class="mb-6 flex h-[140px] items-end justify-center gap-8 px-4"></div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-100 dark:border-gray-800">
+                <th class="w-9 px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">#</th>
+                <th id="crawlThTeks" class="px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Komentar</th>
+                <th class="w-[110px] px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Sentimen</th>
+                <th class="w-[90px] px-3.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Keyakinan</th>
+              </tr>
+            </thead>
+            <tbody id="crawlTableBody" class="divide-y divide-gray-50 dark:divide-gray-800"></tbody>
+          </table>
+        </div>
+        <div class="pg-wrap mt-5 flex flex-wrap items-center justify-center gap-1.5" id="crawlPaginasi"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<!-- ════════════════ END MAIN CONTENT (form crawl) ════════════════ -->
+
+<div class="mx-auto max-w-7xl px-4 lg:px-8">
+
+  <!-- ═══ TENTANG SISTEM ═══ -->
+  <div id="tentang" class="border-t border-gray-200 pb-20 pt-16 dark:border-gray-800">
+    <div class="mb-9">
+      <div class="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-blue-light-500">
+        <span class="h-px w-4 bg-blue-light-500"></span>
+        Tentang Sistem
+      </div>
+      <h2 class="mb-2.5 text-2xl font-bold tracking-tight text-gray-800 dark:text-white/90 sm:text-[28px]">Cara Kerja Sistem</h2>
+      <p class="max-w-lg text-sm leading-relaxed text-gray-400 dark:text-gray-500">Tiga komponen utama yang membuat analisis sentimen ini berjalan akurat dan efisien.</p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {% set steps = [
+        ('01', 'brand', 'Support Vector Machine', 'Algoritma machine learning yang efektif untuk klasifikasi teks — akurasi tinggi dan mampu menangani data berbahasa Indonesia dengan variasi slang dan singkatan.', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4l3 3'),
+        ('02', 'blue-light', 'Crawl Komentar TikTok', 'Tempel link video TikTok dan sistem akan mengambil komentar publiknya secara otomatis melalui layanan Apify, siap untuk dianalisis sentimennya.', 'M22 12h-4l-3 9L9 3l-3 9H2'),
+        ('03', 'gray', 'Riwayat Tersimpan', 'Setiap video yang sudah dianalisis tersimpan di halaman Riwayat — bisa dilihat ulang kapan saja tanpa perlu mengulang proses crawling.', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4l2.5 2.5'),
+      ] %}
+      {% for num, color, title, desc, path in steps %}
+      <div class="rounded-2xl border border-gray-200 bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-theme-md dark:border-gray-800 dark:bg-gray-900">
+        <div class="mb-4 text-[11px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">{{ num }}</div>
+        <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-{{ color }}-500">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="{{ path }}"/></svg>
+        </div>
+        <h3 class="mb-2 text-[15px] font-bold tracking-tight text-gray-800 dark:text-white/90">{{ title }}</h3>
+        <p class="text-[13px] leading-relaxed text-gray-400 dark:text-gray-500">{{ desc }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ═══ CTA BANNER ═══ -->
+  <div class="relative mb-20 overflow-hidden rounded-2xl bg-gray-900 p-9 dark:bg-gray-950 sm:p-14">
+    <div class="absolute -right-16 -top-16 h-72 w-72 rounded-full" style="background: radial-gradient(circle, rgba(22,137,74,.15) 0%, transparent 70%);"></div>
+    <div class="relative flex flex-col items-start gap-7 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <div class="mb-2 text-xl font-extrabold tracking-tight text-white sm:text-2xl">Punya Dataset Baru? <span class="text-brand-400">Upload Sekarang.</span></div>
+        <div class="max-w-md text-sm leading-relaxed text-gray-400">Tambahkan data tweet terbaru via panel Admin untuk memperbarui model dan statistik distribusi sentimen secara langsung.</div>
+      </div>
+      <div class="flex flex-shrink-0 flex-wrap items-center gap-3">
+        <a href="#analisis" class="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-600">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10 10l2.5 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          Coba Analisis
+        </a>
+        <a href="{{ url_for('admin.login') }}" class="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-gray-300 transition hover:border-white/30 hover:text-white">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="2" y="2" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 6.5h3M6.5 5v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          Panel Admin
+        </a>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const labelMap  = { positive: 'Positif', negative: 'Negatif', neutral: 'Netral' };
+  const urlInput  = document.getElementById('ttUrlInput');
+  const btnCrawl  = document.getElementById('btnCrawl');
+  const statusBox = document.getElementById('crawlStatusBox');
+  const statusText = document.getElementById('crawlStatusText');
+  const statusSub  = document.getElementById('crawlStatusSub');
+  const errorBox   = document.getElementById('crawlErrorBox');
+  const tableWrap  = document.getElementById('crawlTableWrap');
+  const tableBody  = document.getElementById('crawlTableBody');
+  const jumlahLabel = document.getElementById('crawlJumlahLabel');
+  const btnAnalisis = document.getElementById('btnAnalisisSentimen');
+  const resultWrap  = document.getElementById('ttResultWrap');
+
+  let currentVideoId = null;
+  let pollTimer = null;
+  let pollStartTime = null;
+  let komentarTerakhir = [];
+  let tampilkanNormalisasi = false;
+  let halamanAktif = 1;
+  const PER_HALAMAN = 10;
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.classList.remove('hidden');
+  }
+  function hideError() { errorBox.classList.add('hidden'); }
+
+  const badgeClass = {
+    positive: 'bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400',
+    negative: 'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400',
+    neutral:  'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400',
+  };
+
+  function renderPaginasi(totalItem, containerId, onGantiHalaman) {
+    const container = document.getElementById(containerId);
+    const totalHalaman = Math.max(1, Math.ceil(totalItem / PER_HALAMAN));
+
+    if (totalHalaman <= 1) { container.innerHTML = ''; return; }
+
+    const btnCls = 'flex h-8 min-w-[32px] items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition';
+    const inactiveCls = 'border-gray-200 text-brand-600 hover:bg-brand-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/15';
+    const activeCls   = 'border-brand-500 bg-brand-500 text-white';
+    const disabledCls = 'border-gray-100 text-gray-300 cursor-not-allowed dark:border-gray-800 dark:text-gray-600';
+
+    let html = `<button class="${btnCls} ${halamanAktif === 1 ? disabledCls : inactiveCls}" ${halamanAktif === 1 ? 'disabled' : ''} data-page="${halamanAktif - 1}">‹</button>`;
+
+    const range = [];
+    for (let p = 1; p <= totalHalaman; p++) {
+      if (p === 1 || p === totalHalaman || Math.abs(p - halamanAktif) <= 1) range.push(p);
+      else if (range[range.length - 1] !== '...') range.push('...');
+    }
+    range.forEach(p => {
+      if (p === '...') { html += `<span class="flex h-8 min-w-[32px] items-center justify-center text-xs text-gray-300 dark:text-gray-600">...</span>`; }
+      else { html += `<button class="${btnCls} ${p === halamanAktif ? activeCls : inactiveCls}" data-page="${p}">${p}</button>`; }
+    });
+
+    html += `<button class="${btnCls} ${halamanAktif === totalHalaman ? disabledCls : inactiveCls}" ${halamanAktif === totalHalaman ? 'disabled' : ''} data-page="${halamanAktif + 1}">›</button>`;
+    container.innerHTML = html;
+
+    container.querySelectorAll('button[data-page]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = parseInt(btn.dataset.page, 10);
+        if (target >= 1 && target <= totalHalaman) {
+          halamanAktif = target;
+          onGantiHalaman();
+        }
+      });
+    });
+  }
+
+  function renderKomentarMentah(komentarList) {
+    komentarTerakhir = komentarList;
+    const adaNormalisasi = komentarList.some(k => k.teks_normalisasi);
+    const toggleWrap = document.getElementById('toggleTeksWrap');
+    toggleWrap.classList.toggle('hidden', !adaNormalisasi);
+    toggleWrap.classList.toggle('flex', adaNormalisasi);
+
+    const totalHalaman = Math.max(1, Math.ceil(komentarList.length / PER_HALAMAN));
+    if (halamanAktif > totalHalaman) halamanAktif = totalHalaman;
+    const mulai = (halamanAktif - 1) * PER_HALAMAN;
+    const potongan = komentarList.slice(mulai, mulai + PER_HALAMAN);
+
+    tableBody.innerHTML = potongan.map((k, i) => {
+      const teksTampil = (tampilkanNormalisasi && k.teks_normalisasi) ? k.teks_normalisasi : k.teks;
+      let sentimenCell;
+      if (k.dilewati) {
+        sentimenCell = `<span class="inline-flex cursor-help items-center gap-1 rounded-full border border-dashed border-gray-200 bg-gray-25 px-2.5 py-1 text-[11px] font-semibold text-gray-400 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-500" title="Komentar hanya berisi emoji/simbol, tidak ada teks untuk dianalisis">Tanpa teks</span>`;
+      } else if (k.sentimen) {
+        sentimenCell = `<span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${badgeClass[k.sentimen] || ''}">${labelMap[k.sentimen] || k.sentimen}</span>`;
+      } else {
+        sentimenCell = `<span class="text-[11px] italic text-gray-400 dark:text-gray-500">belum dianalisis</span>`;
+      }
+      return `
+      <tr class="hover:bg-gray-25 dark:hover:bg-gray-800/50">
+        <td class="px-3.5 py-3 text-xs text-gray-400 dark:text-gray-500">${mulai + i + 1}</td>
+        <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">
+          ${teksTampil}
+          <div class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">@${k.unique_id || 'pengguna'} &nbsp;.&nbsp; ${k.digg_count || 0} suka</div>
+        </td>
+        <td class="px-3.5 py-3">${sentimenCell}</td>
+        <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">${k.confidence ? k.confidence + '%' : '-'}</td>
+      </tr>`;
+    }).join('');
+
+    renderPaginasi(komentarList.length, 'crawlPaginasi', () => renderKomentarMentah(komentarTerakhir));
+  }
+
+  window.toggleTeksCrawl = function() {
+    tampilkanNormalisasi = !tampilkanNormalisasi;
+    const btn = document.getElementById('toggleTeksBtn');
+    const th  = document.getElementById('crawlThTeks');
+    if (tampilkanNormalisasi) {
+      btn.textContent = 'NORMALISASI';
+      btn.className = 'toggle-teks-btn rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide transition border-brand-300 bg-brand-50 text-brand-600 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-400';
+      th.textContent = 'Komentar (Ternormalisasi)';
+    } else {
+      btn.textContent = 'ASLI';
+      btn.className = 'toggle-teks-btn rounded-full border border-gray-200 bg-gray-25 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-500 transition dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400';
+      th.textContent = 'Komentar';
+    }
+    renderKomentarMentah(komentarTerakhir);
+  };
+
+  async function muatKomentar(videoId) {
+    const res = await fetch(`/api/crawl-tiktok/komentar/${videoId}`);
+    const data = await res.json();
+    jumlahLabel.textContent = `(${data.jumlah_komentar})`;
+    halamanAktif = 1;
+    renderKomentarMentah(data.komentar);
+    tableWrap.classList.remove('hidden');
+    btnAnalisis.style.display = data.dianalisis ? 'none' : 'inline-flex';
+    if (data.dianalisis) {
+      const counts = { positive: 0, negative: 0, neutral: 0 };
+      data.komentar.forEach(k => { if (k.sentimen) counts[k.sentimen]++; });
+      const total = counts.positive + counts.negative + counts.neutral;
+      renderHasilAnalisis({
+        total, counts,
+        pct: {
+          positive: total ? Math.round(counts.positive / total * 1000) / 10 : 0,
+          negative: total ? Math.round(counts.negative / total * 1000) / 10 : 0,
+          neutral : total ? Math.round(counts.neutral  / total * 1000) / 10 : 0,
+        }
+      });
+    }
+  }
+
+  function startPolling(videoId) {
+    currentVideoId = videoId;
+    pollStartTime = Date.now();
+    pollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/crawl-tiktok/status/${videoId}`);
+        const data = await res.json();
+        const elapsed = Math.round((Date.now() - pollStartTime) / 1000);
+        statusSub.textContent = `Sudah berjalan ${elapsed} detik...`;
+
+        if (data.status === 'crawling') return;
+
+        clearInterval(pollTimer);
+        statusBox.classList.add('hidden');
+
+        if (data.status === 'siap_dianalisis' || data.status === 'selesai') {
+          await muatKomentar(videoId);
+        } else if (data.status === 'gagal') {
+          showError(data.error_message || 'Proses crawling gagal. Silakan coba lagi.');
+        }
+        btnCrawl.disabled = false;
+      } catch (e) {
+        clearInterval(pollTimer);
+        statusBox.classList.add('hidden');
+        showError('Gagal menghubungi server saat memeriksa status. Coba lagi.');
+        btnCrawl.disabled = false;
+      }
+    }, 3000);
+  }
+
+  btnCrawl.addEventListener('click', async () => {
+    const url = urlInput.value.trim();
+    if (!url) { showError('Masukkan link video TikTok terlebih dahulu.'); return; }
+
+    hideError();
+    tableWrap.classList.add('hidden');
+    resultWrap.classList.add('hidden');
+    btnCrawl.disabled = true;
+    statusText.innerHTML = '<strong class="text-gray-800 dark:text-white/90">Sedang mengambil komentar...</strong>';
+    statusSub.textContent = 'Mempersiapkan permintaan...';
+    statusBox.classList.remove('hidden');
+    statusBox.classList.add('flex');
+
+    try {
+      const res = await fetch('/api/crawl-tiktok/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        statusBox.classList.add('hidden');
+        showError(data.error || 'Gagal memulai crawling.');
+        btnCrawl.disabled = false;
+        return;
+      }
+
+      if (data.cached) {
+        statusBox.classList.add('hidden');
+        await muatKomentar(data.video_id);
+        btnCrawl.disabled = false;
+        return;
+      }
+
+      startPolling(data.video_id);
+    } catch (e) {
+      statusBox.classList.add('hidden');
+      showError('Gagal menghubungi server. Coba lagi.');
+      btnCrawl.disabled = false;
+    }
+  });
+
+  function renderHasilAnalisis(data) {
+    const statCardCls = 'rounded-lg border border-gray-200 bg-gray-25 p-3.5 text-center dark:border-gray-700 dark:bg-gray-800/50';
+    const jumlahAkun  = data.jumlah_akun
+      ?? new Set((data.results || []).map(r => r.unique_id).filter(Boolean)).size;
+    const grid = document.getElementById('ttStatGrid');
+    grid.className = 'mb-6 grid grid-cols-3 gap-2.5 sm:grid-cols-5';
+    grid.innerHTML = `
+      <div class="${statCardCls}"><div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Total</div><div class="text-xl font-extrabold text-gray-800 dark:text-white/90">${data.total}</div></div>
+      <div class="${statCardCls}"><div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Positif</div><div class="text-xl font-extrabold text-brand-500 dark:text-brand-400">${data.counts.positive}</div></div>
+      <div class="${statCardCls}"><div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Negatif</div><div class="text-xl font-extrabold text-error-500 dark:text-error-400">${data.counts.negative}</div></div>
+      <div class="${statCardCls}"><div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Netral</div><div class="text-xl font-extrabold text-warning-500 dark:text-warning-400">${data.counts.neutral}</div></div>
+      <div class="${statCardCls}"><div class="mb-1.5 text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Akun</div><div class="text-xl font-extrabold text-blue-light-500 dark:text-blue-light-400">${jumlahAkun}</div></div>`;
+
+    const cols = [
+      { key:'positive', label:'Positif', color: 'brand' },
+      { key:'neutral',  label:'Netral',  color: 'warning' },
+      { key:'negative', label:'Negatif', color: 'error' },
+    ];
+    document.getElementById('ttVbarChart').innerHTML = cols.map(c => `
+      <div class="flex max-w-[120px] flex-1 flex-col items-center gap-2">
+        <div class="relative h-[90px] w-full overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
+          <div class="absolute inset-x-0 top-2 z-10 text-center text-[13px] font-extrabold text-${c.color}-500 dark:text-${c.color}-400">${data.pct[c.key]}%</div>
+          <div class="tt-vbar-fill absolute inset-x-0 bottom-0 rounded-t-md bg-${c.color}-500 transition-[height] duration-700" data-target="${data.pct[c.key]}" style="height:0%;"></div>
+        </div>
+        <div class="text-xs font-semibold text-gray-500 dark:text-gray-400">${c.label}</div>
+        <div class="text-[11px] text-gray-400 dark:text-gray-500">${data.counts[c.key]} komentar</div>
+      </div>`).join('');
+
+    resultWrap.classList.remove('hidden');
+    setTimeout(() => {
+      document.querySelectorAll('.tt-vbar-fill').forEach(el => {
+        el.style.height = el.dataset.target + '%';
+      });
+    }, 80);
+  }
+
+  btnAnalisis.addEventListener('click', async () => {
+    if (!currentVideoId) return;
+    btnAnalisis.disabled = true;
+    btnAnalisis.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" class="animate-spin"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="8 24"/></svg> Menganalisis...';
+
+    try {
+      const res = await fetch(`/api/analisis-crawl/${currentVideoId}`, { method: 'POST' });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showError(data.error || 'Gagal menganalisis sentimen.');
+        return;
+      }
+
+      renderHasilAnalisis(data);
+      halamanAktif = 1;
+      renderKomentarMentah(data.results.map(r => ({
+        teks: r.teks, teks_normalisasi: r.teks_normalisasi,
+        unique_id: r.unique_id, digg_count: r.digg_count,
+        sentimen: r.sentimen, confidence: r.confidence, dilewati: r.dilewati,
+      })));
+      btnAnalisis.style.display = 'none';
+    } catch (e) {
+      showError('Gagal menghubungi server. Coba lagi.');
+    } finally {
+      btnAnalisis.disabled = false;
+      btnAnalisis.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4.2" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg> Analisis Sentimen';
+    }
+  });
+})();
+</script>
+{% endblock %}
