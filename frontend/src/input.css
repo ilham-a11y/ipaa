@@ -8,7 +8,7 @@
 
 /* Scan template Jinja2 Flask supaya Tailwind v4 (JIT) menemukan semua class yang dipakai */
 @source "../../app/templates/**/*.html";
-@source "../../app/static/**/*.js";
+@source "../../public/static/**/*.js";
 
 /* Safelist: class warna dinamis yang dibangun dari variabel Jinja2
    (mis. bg-{{ color }}-500) tidak terdeteksi oleh scanner literal Tailwind,

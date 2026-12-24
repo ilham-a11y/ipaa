@@ -1,8 +1,6 @@
 # app/routes/admin.py
-import os
 import json
-import threading
-import pandas as pd
+import time
 from datetime import datetime
 
 from flask import (
@@ -10,20 +8,27 @@ from flask import (
     url_for, flash, jsonify, current_app
 )
 from flask_login import login_user, logout_user, login_required, current_user
+from sqlalchemy import func
 from werkzeug.utils import secure_filename
 
 from app import db
 from app.models import (
     Admin, Dataset, DataItem, LabelingJob, ModelMetric,
-    ApifySetting,
+    ApifySetting, ModelTersimpan,
 )
+from app.utils import hitung_sentimen
 from app.ml.normalisasi import preprocess_full
 from app.ml.trainer import train_model
-from app.ml.labeler import jalankan_labeling, cek_model_tersedia
+from app.ml.labeler import LabelingError, LabelingSibuk, mesin_aktif, prediksi_batch
 import app.tiktok_apify as tiktok_apify
 from app.tiktok_apify import ApifyNotConfigured
 
 admin_bp = Blueprint('admin', __name__)
+
+# Preprocessing dan pelabelan dikerjakan sepotong per request, bukan di
+# background thread: di Vercel, thread berhenti begitu response terkirim.
+# Halaman admin memanggil endpoint proses berulang-ulang sampai selesai.
+DETIK_PER_REQUEST = 10
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -120,18 +125,15 @@ def dashboard():
     metrik   = None
 
     if dataset:
-        items = DataItem.query.filter_by(dataset_id=dataset.id).all()
-        sl    = [i.sentimen for i in items if i.sentimen]
-        total = len(sl)
+        jumlah = hitung_sentimen(dataset.id)
+        total  = sum(jumlah.values())
         stats = {
-            'total'   : len(items),
+            'total'   : DataItem.query.filter_by(dataset_id=dataset.id).count(),
             'labeled' : total,
-            'positive': sl.count('positive'),
-            'negative': sl.count('negative'),
-            'neutral' : sl.count('neutral'),
-            'pos_pct' : round(sl.count('positive') / total * 100, 1) if total else 0,
-            'neg_pct' : round(sl.count('negative') / total * 100, 1) if total else 0,
-            'neu_pct' : round(sl.count('neutral')  / total * 100, 1) if total else 0,
+            **jumlah,
+            'pos_pct' : round(jumlah['positive'] / total * 100, 1) if total else 0,
+            'neg_pct' : round(jumlah['negative'] / total * 100, 1) if total else 0,
+            'neu_pct' : round(jumlah['neutral']  / total * 100, 1) if total else 0,
         }
         metrik = ModelMetric.query.filter_by(dataset_id=dataset.id).first()
 
@@ -167,7 +169,6 @@ def kelola():
         )
         total = DataItem.query.filter_by(dataset_id=dataset.id).count()
 
-        from sqlalchemy import func
         jumlah_akun = (db.session.query(func.count(func.distinct(DataItem.username)))
                        .filter(DataItem.dataset_id == dataset.id)
                        .filter(DataItem.username.isnot(None))
@@ -208,16 +209,13 @@ def kelola_upload():
         flash('Hanya file .csv yang diizinkan.', 'danger')
         return redirect(url_for('admin.kelola'))
 
-    filename = secure_filename(file.filename)
-    filepath = os.path.join(
-        current_app.config['UPLOAD_FOLDER'], filename
-    )
-    file.save(filepath)
+    import pandas as pd
 
+    # Dibaca langsung dari request, tanpa disimpan ke disk
+    filename = secure_filename(file.filename) or 'dataset.csv'
     try:
-        df = pd.read_csv(filepath)
+        df = pd.read_csv(file.stream)
     except Exception as e:
-        os.remove(filepath)
         flash(f'Gagal membaca CSV: {str(e)}', 'danger')
         return redirect(url_for('admin.kelola'))
 
@@ -225,20 +223,18 @@ def kelola_upload():
     try:
         kolom = _auto_detect_kolom(df)
     except ValueError as e:
-        os.remove(filepath)
         flash(str(e), 'danger')
         return redirect(url_for('admin.kelola'))
 
-    # Bersihkan teks kosong/false
-    df[kolom['teks']] = df[kolom['teks']].astype(str).str.lower()
-    df[kolom['teks']] = df[kolom['teks']].replace('false', pd.NA)
+    # Bersihkan teks kosong/false. dropna harus sebelum astype(str), karena
+    # astype mengubah sel kosong menjadi teks 'nan'.
     df = df.dropna(subset=[kolom['teks']])
-    df = df[df[kolom['teks']].str.strip() != '']
+    df[kolom['teks']] = df[kolom['teks']].astype(str).str.lower().str.strip()
+    df = df[~df[kolom['teks']].isin(['', 'false'])]
     df = df.drop_duplicates(subset=[kolom['teks']])
     df = df.reset_index(drop=True)
 
     if len(df) < 5:
-        os.remove(filepath)
         flash('Dataset terlalu sedikit (minimal 5 baris valid).', 'danger')
         return redirect(url_for('admin.kelola'))
 
@@ -269,7 +265,6 @@ def kelola_upload():
             ))
         db.session.bulk_save_objects(bulk)
         db.session.commit()
-        os.remove(filepath)
 
         kolom_info = f"Kolom teks: '{kolom['teks']}'"
         if kolom['username']:
@@ -285,8 +280,6 @@ def kelola_upload():
 
     except Exception as e:
         db.session.rollback()
-        if os.path.exists(filepath):
-            os.remove(filepath)
         flash(f'Terjadi kesalahan: {str(e)}', 'danger')
 
     return redirect(url_for('admin.kelola'))
@@ -434,9 +427,7 @@ def preprocessing():
 
     if dataset:
         total = DataItem.query.filter_by(dataset_id=dataset.id).count()
-        sudah = DataItem.query.filter_by(
-            dataset_id=dataset.id
-        ).filter(DataItem.teks_preprocessed.isnot(None)).count()
+        sudah = _jumlah_preprocessed(dataset.id)
         stats = {
             'total' : total,
             'sudah' : sudah,
@@ -457,132 +448,79 @@ def preprocessing():
     )
 
 
-# ── Background worker preprocessing ──────────────────────────────────────────
-_preprocessing_progress = {}  # {dataset_id: {status, total, sudah, error}}
-
-
-def _jalankan_preprocessing_bg(app, dataset_id):
+def _jumlah_preprocessed(dataset_id):
     """
-    Worker preprocessing yang berjalan di background thread.
-    Progress disimpan di _preprocessing_progress (in-memory) dan
-    di-polling frontend setiap 2 detik.
+    Item yang sudah diproses = teks_clean terisi. teks_preprocessed tidak bisa
+    dipakai karena tetap kosong untuk komentar yang hanya berisi emoji/simbol.
     """
-    global _preprocessing_progress
-
-    _preprocessing_progress[dataset_id] = {
-        'status': 'running', 'total': 0, 'sudah': 0, 'error': None
-    }
-
-    with app.app_context():
-        try:
-            items = DataItem.query.filter_by(dataset_id=dataset_id).all()
-            total = len(items)
-            _preprocessing_progress[dataset_id]['total'] = total
-
-            berhasil = 0
-            dilewati = 0
-            BATCH    = 50  # commit setiap 50 item supaya tidak terlalu sering
-
-            for i, item in enumerate(items, 1):
-                hasil      = preprocess_full(item.teks_asli)
-                teks_clean = hasil['teks_clean']
-                teks_prep  = hasil['teks_preprocessed']
-
-                if not teks_prep or not teks_prep.strip():
-                    item.teks_clean        = teks_clean
-                    item.teks_preprocessed = None
-                    dilewati += 1
-                else:
-                    item.teks_clean        = teks_clean
-                    item.teks_preprocessed = teks_prep
-                    berhasil += 1
-
-                item.sentimen   = None
-                item.confidence = None
-
-                if i % BATCH == 0 or i == total:
-                    db.session.commit()
-                    _preprocessing_progress[dataset_id]['sudah'] = i
-
-            # Update status dataset
-            dataset = Dataset.query.get(dataset_id)
-            if dataset:
-                dataset.status = 'preprocessed'
-
-            # Hapus job labeling dan metrik lama
-            job = LabelingJob.query.filter_by(dataset_id=dataset_id).first()
-            if job:
-                db.session.delete(job)
-            ModelMetric.query.filter_by(dataset_id=dataset_id).delete()
-            db.session.commit()
-
-            _preprocessing_progress[dataset_id] = {
-                'status' : 'selesai',
-                'total'  : total,
-                'sudah'  : total,
-                'berhasil': berhasil,
-                'dilewati': dilewati,
-                'error'  : None,
-            }
-
-        except Exception as e:
-            db.session.rollback()
-            _preprocessing_progress[dataset_id] = {
-                'status': 'gagal', 'total': 0, 'sudah': 0,
-                'error': str(e)[:300],
-            }
+    return (DataItem.query
+            .filter_by(dataset_id=dataset_id)
+            .filter(DataItem.teks_clean.isnot(None))
+            .count())
 
 
 @admin_bp.route('/preprocessing/jalankan', methods=['POST'])
 @login_required
 def preprocessing_jalankan():
-    """Mulai preprocessing di background thread."""
+    """Kosongkan hasil lama supaya preprocessing dimulai dari awal."""
     dataset = _get_dataset_aktif()
     if not dataset:
-        flash('Belum ada dataset aktif.', 'danger')
-        return redirect(url_for('admin.preprocessing'))
+        return jsonify({'error': 'Belum ada dataset aktif.'}), 400
 
-    items_count = DataItem.query.filter_by(dataset_id=dataset.id).count()
-    if items_count == 0:
-        flash('Dataset kosong.', 'danger')
-        return redirect(url_for('admin.preprocessing'))
-
-    # Cek apakah sudah running
-    prog = _preprocessing_progress.get(dataset.id, {})
-    if prog.get('status') == 'running':
-        flash('Preprocessing sedang berjalan.', 'warning')
-        return redirect(url_for('admin.preprocessing'))
-
-    # Reset progress
-    _preprocessing_progress[dataset.id] = {
-        'status': 'running', 'total': items_count, 'sudah': 0, 'error': None
-    }
-
-    app = current_app._get_current_object()
-    t = threading.Thread(
-        target=_jalankan_preprocessing_bg,
-        args=(app, dataset.id),
-        daemon=True,
-    )
-    t.start()
-
-    flash(
-        f'Preprocessing dimulai untuk {items_count:,} data. '
-        f'Halaman ini akan memperbarui progres secara otomatis.',
-        'success'
-    )
-    return redirect(url_for('admin.preprocessing'))
-
-
-@admin_bp.route('/api/preprocessing-progress/<int:dataset_id>')
-@login_required
-def api_preprocessing_progress(dataset_id):
-    """Endpoint polling progress preprocessing — dipanggil frontend setiap 2 detik."""
-    prog = _preprocessing_progress.get(dataset_id, {
-        'status': 'idle', 'total': 0, 'sudah': 0, 'error': None
+    DataItem.query.filter_by(dataset_id=dataset.id).update({
+        DataItem.teks_clean       : None,
+        DataItem.teks_preprocessed: None,
+        DataItem.sentimen         : None,
+        DataItem.confidence       : None,
     })
-    pct = round(prog['sudah'] / prog['total'] * 100, 1) if prog.get('total') else 0
-    return jsonify({**prog, 'pct': pct})
+    dataset.status = 'uploaded'
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@admin_bp.route('/api/preprocessing-proses/<int:dataset_id>', methods=['POST'])
+@login_required
+def api_preprocessing_proses(dataset_id):
+    """Proses data yang belum dipreprocessing selama beberapa detik, lalu lapor progres."""
+    dataset = Dataset.query.get_or_404(dataset_id)
+    batas   = time.monotonic() + DETIK_PER_REQUEST
+
+    total = DataItem.query.filter_by(dataset_id=dataset_id).count()
+    if total == 0:
+        return jsonify({'error': 'Dataset kosong.'}), 400
+
+    selesai = False
+    while time.monotonic() < batas:
+        items = (DataItem.query
+                 .filter_by(dataset_id=dataset_id)
+                 .filter(DataItem.teks_clean.is_(None))
+                 .order_by(DataItem.id)
+                 .limit(200).all())
+        if not items:
+            selesai = True
+            break
+        for item in items:
+            hasil = preprocess_full(item.teks_asli)
+            item.teks_clean        = hasil['teks_clean']
+            item.teks_preprocessed = hasil['teks_preprocessed'].strip() or None
+            item.sentimen          = None
+            item.confidence        = None
+        db.session.commit()
+
+    if selesai:
+        dataset.status = 'preprocessed'
+        # Label dan metrik lama tidak berlaku lagi
+        LabelingJob.query.filter_by(dataset_id=dataset_id).delete()
+        ModelMetric.query.filter_by(dataset_id=dataset_id).delete()
+        db.session.commit()
+
+    sudah = total if selesai else _jumlah_preprocessed(dataset_id)
+    return jsonify({
+        'status': 'selesai' if selesai else 'running',
+        'total' : total,
+        'sudah' : sudah,
+        'pct'   : round(sudah / total * 100, 1),
+    })
 
 
 # ─── Pelabelan IndoBERT ───────────────────────────────────────────────────────
@@ -594,7 +532,7 @@ def pelabelan():
     job            = None
     stats          = {}
     items          = None
-    model_tersedia = cek_model_tersedia()
+    mesin          = mesin_aktif()
 
     page         = request.args.get('page', 1, type=int)
     filter_label = request.args.get('filter', 'semua')  # semua / positive / neutral / negative / unlabeled
@@ -606,23 +544,12 @@ def pelabelan():
             dataset_id=dataset.id
         ).filter(DataItem.teks_preprocessed.isnot(None)).count()
 
-        # Hitung distribusi label secara efisien
-        from sqlalchemy import func
-        dist = (db.session.query(DataItem.sentimen, func.count(DataItem.id))
-                .filter_by(dataset_id=dataset.id)
-                .filter(DataItem.sentimen.isnot(None))
-                .group_by(DataItem.sentimen)
-                .all())
-        dist_map = {row[0]: row[1] for row in dist}
-        sudah = sum(dist_map.values())
-
+        jumlah = hitung_sentimen(dataset.id)
         stats = {
             'total'   : total,
             'siap'    : siap,
-            'sudah'   : sudah,
-            'positive': dist_map.get('positive', 0),
-            'negative': dist_map.get('negative', 0),
-            'neutral' : dist_map.get('neutral', 0),
+            'sudah'   : sum(jumlah.values()),
+            **jumlah,
         }
 
         # Pagination data hasil pelabelan
@@ -648,124 +575,134 @@ def pelabelan():
         stats=stats,
         items=items,
         filter_label=filter_label,
-        model_tersedia=model_tersedia,
+        mesin=mesin,
     )
 
 
-@admin_bp.route('/pelabelan/mulai', methods=['POST'])
-@login_required
-def pelabelan_mulai():
-    """Mulai proses pelabelan IndoBERT di background thread."""
-    dataset = _get_dataset_aktif()
-    if not dataset:
-        flash('Belum ada dataset aktif.', 'danger')
-        return redirect(url_for('admin.pelabelan'))
-
-    if not dataset.sudah_preprocessed:
-        flash('Jalankan preprocessing terlebih dahulu.', 'danger')
-        return redirect(url_for('admin.pelabelan'))
-
-    # Cek apakah job sudah running
-    job = LabelingJob.query.filter_by(dataset_id=dataset.id).first()
-    if job and job.status == 'running':
-        flash('Proses pelabelan sedang berjalan.', 'warning')
-        return redirect(url_for('admin.pelabelan'))
-
-    # Reset / buat job baru
-    if job:
-        job.status         = 'idle'
-        job.sudah_diproses = 0
-        job.total          = 0
-        job.error_message  = None
-        job.started_at     = None
-        job.finished_at    = None
-    else:
-        job = LabelingJob(dataset_id=dataset.id)
-        db.session.add(job)
-
-    # Reset sentimen semua item agar bisa dilabeli ulang
-    DataItem.query.filter_by(dataset_id=dataset.id).update({
-        DataItem.sentimen  : None,
-        DataItem.confidence: None,
-    })
-    db.session.commit()
-
-    # Jalankan di background thread
-    app = current_app._get_current_object()
-    t   = threading.Thread(
-        target=jalankan_labeling,
-        args=(app, dataset.id),
-        daemon=True,
-    )
-    t.start()
-
-    flash(
-        'Proses pelabelan IndoBERT dimulai di background. '
-        'Halaman ini akan memperbarui progres secara otomatis.',
-        'success'
-    )
-    return redirect(url_for('admin.pelabelan'))
-
-
-@admin_bp.route('/api/labeling-progress/<int:dataset_id>')
-@login_required
-def api_labeling_progress(dataset_id):
-    """
-    Endpoint polling untuk progress bar pelabelan IndoBERT.
-    Dipanggil frontend setiap 2 detik.
-
-    Juga mendeteksi job yang STUCK — job berstatus 'running' tapi
-    sudah_diproses tidak berubah selama >60 detik → otomatis reset ke 'gagal'
-    supaya user bisa mencoba ulang.
-    """
-    job = LabelingJob.query.filter_by(dataset_id=dataset_id).first()
-    if not job:
-        return jsonify({'status': 'idle', 'total': 0, 'sudah': 0, 'pct': 0})
-
-    # Deteksi stuck: running tapi started_at sudah >120 detik yang lalu
-    # DAN sudah_diproses tidak == total (belum selesai)
-    # DAN tidak ada update terbaru (tidak ada cara track last_update, 
-    # pakai started_at sebagai proxy untuk run pertama)
-    if job.status == 'running' and job.started_at:
-        from datetime import timezone
-        now = datetime.utcnow()
-        elapsed = (now - job.started_at).total_seconds()
-        # Jika sudah jalan >300 detik tapi tidak selesai-selesai,
-        # dan tidak ada progress sama sekali (stuck di 0)
-        if elapsed > 300 and job.sudah_diproses == 0:
-            job.status        = 'gagal'
-            job.error_message = 'Proses terlalu lama tanpa progress. Coba jalankan ulang.'
-            job.finished_at   = datetime.utcnow()
-            db.session.commit()
-
+def _status_job(job, **tambahan):
     return jsonify({
         'status'       : job.status,
         'total'        : job.total,
         'sudah'        : job.sudah_diproses,
         'pct'          : job.pct,
         'error_message': job.error_message,
+        **tambahan,
     })
+
+
+def _item_siap_label(dataset_id):
+    return (DataItem.query
+            .filter_by(dataset_id=dataset_id)
+            .filter(DataItem.teks_preprocessed.isnot(None)))
+
+
+@admin_bp.route('/pelabelan/mulai', methods=['POST'])
+@login_required
+def pelabelan_mulai():
+    """
+    Tandai pelabelan sebagai berjalan. Dengan ?ulang=1 label lama dihapus dulu;
+    tanpa itu, pelabelan melanjutkan item yang belum berlabel.
+    """
+    dataset = _get_dataset_aktif()
+    if not dataset:
+        return jsonify({'error': 'Belum ada dataset aktif.'}), 400
+    if not dataset.sudah_preprocessed:
+        return jsonify({'error': 'Jalankan preprocessing terlebih dahulu.'}), 400
+    if not mesin_aktif():
+        return jsonify({'error': 'Mesin IndoBERT belum disiapkan di server ini.'}), 400
+
+    if request.args.get('ulang') == '1':
+        DataItem.query.filter_by(dataset_id=dataset.id).update({
+            DataItem.sentimen  : None,
+            DataItem.confidence: None,
+        })
+
+    job = LabelingJob.query.filter_by(dataset_id=dataset.id).first()
+    if not job:
+        job = LabelingJob(dataset_id=dataset.id)
+        db.session.add(job)
+
+    siap = _item_siap_label(dataset.id)
+    job.status         = 'running'
+    job.total          = siap.count()
+    job.sudah_diproses = siap.filter(DataItem.sentimen.isnot(None)).count()
+    job.error_message  = None
+    job.started_at     = datetime.utcnow()
+    job.finished_at    = None
+    dataset.status     = 'preprocessed'
+    db.session.commit()
+    return _status_job(job)
+
+
+@admin_bp.route('/api/pelabelan-proses/<int:dataset_id>', methods=['POST'])
+@login_required
+def api_pelabelan_proses(dataset_id):
+    """Labeli item yang belum berlabel selama beberapa detik, lalu lapor progres."""
+    job = LabelingJob.query.filter_by(dataset_id=dataset_id).first()
+    if not job:
+        return jsonify({'status': 'idle', 'total': 0, 'sudah': 0, 'pct': 0})
+    if job.status != 'running':
+        return _status_job(job)
+
+    batas = time.monotonic() + DETIK_PER_REQUEST
+    sibuk = None
+
+    while time.monotonic() < batas:
+        items = (_item_siap_label(dataset_id)
+                 .filter(DataItem.sentimen.is_(None))
+                 .order_by(DataItem.id)
+                 .limit(16).all())
+        if not items:
+            job.status      = 'selesai'
+            job.finished_at = datetime.utcnow()
+            db.session.get(Dataset, dataset_id).status = 'labeled'
+            break
+
+        try:
+            hasil = prediksi_batch([i.teks_preprocessed for i in items])
+        except LabelingError as e:
+            hasil = [e]
+
+        fatal = None
+        for item, h in zip(items, hasil):
+            if isinstance(h, LabelingError):
+                fatal = h
+            elif isinstance(h, LabelingSibuk):
+                sibuk = h
+            else:
+                item.sentimen   = h['sentimen']
+                item.confidence = h['confidence']
+
+        if fatal:
+            job.status        = 'gagal'
+            job.error_message = str(fatal)
+            job.finished_at   = datetime.utcnow()
+        db.session.commit()
+        if fatal or sibuk:
+            break
+
+    job.sudah_diproses = (_item_siap_label(dataset_id)
+                          .filter(DataItem.sentimen.isnot(None)).count())
+    db.session.commit()
+    return _status_job(job, sibuk=str(sibuk) if sibuk else None)
 
 
 @admin_bp.route('/pelabelan/reset-job', methods=['POST'])
 @login_required
 def pelabelan_reset_job():
-    """
-    Reset job yang stuck ke status idle supaya bisa dicoba ulang.
-    Dipanggil dari tombol di halaman pelabelan jika terdeteksi stuck.
-    """
+    """Hentikan pelabelan. Label yang sudah jadi tetap tersimpan."""
     dataset = _get_dataset_aktif()
     if not dataset:
-        return jsonify({'ok': False, 'msg': 'Tidak ada dataset aktif'})
+        return redirect(url_for('admin.pelabelan'))
 
     job = LabelingJob.query.filter_by(dataset_id=dataset.id).first()
     if job and job.status == 'running':
         job.status        = 'gagal'
-        job.error_message = 'Job direset manual karena tidak ada progress.'
+        job.error_message = 'Dihentikan oleh admin.'
         job.finished_at   = datetime.utcnow()
         db.session.commit()
 
-    flash('Job pelabelan direset. Silakan coba jalankan ulang.', 'warning')
+    flash('Pelabelan dihentikan. Kamu bisa melanjutkannya kapan saja.', 'warning')
     return redirect(url_for('admin.pelabelan'))
 
 
@@ -779,15 +716,11 @@ def training():
     metrik  = None
 
     if dataset:
-        items = DataItem.query.filter_by(dataset_id=dataset.id).all()
-        sl    = [i.sentimen for i in items if i.sentimen]
-        total = len(sl)
+        jumlah = hitung_sentimen(dataset.id)
         stats = {
-            'total'   : len(items),
-            'labeled' : total,
-            'positive': sl.count('positive'),
-            'negative': sl.count('negative'),
-            'neutral' : sl.count('neutral'),
+            'total'   : DataItem.query.filter_by(dataset_id=dataset.id).count(),
+            'labeled' : sum(jumlah.values()),
+            **jumlah,
         }
         metrik = ModelMetric.query.filter_by(dataset_id=dataset.id).first()
 
@@ -827,6 +760,7 @@ def training_jalankan():
         )
         return redirect(url_for('admin.training'))
 
+    import pandas as pd
     df = pd.DataFrame([{
         'full_text': i.teks_preprocessed,
         'sentimen' : i.sentimen,
@@ -856,6 +790,15 @@ def training_jalankan():
             report_json   = hasil['report_json'],
             confusion_json= hasil['confusion_json'],
         ))
+
+        # Simpan model ke database; cukup versi terbaru saja
+        baru = ModelTersimpan(
+            model      = hasil['model_bytes'],
+            vectorizer = hasil['vectorizer_bytes'],
+        )
+        db.session.add(baru)
+        db.session.flush()
+        ModelTersimpan.query.filter(ModelTersimpan.id != baru.id).delete()
 
         dataset.status      = 'trained'
         dataset.jumlah_data = len(df)

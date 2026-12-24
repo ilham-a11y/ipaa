@@ -9,11 +9,11 @@ Desain kunci (lihat diskusi desain):
   start_crawl() langsung mengembalikan run_id begitu run dimulai, tanpa
   menunggu selesai.
 """
-import os
 from datetime import datetime
 
 from apify_client import ApifyClient
 from apify_client.errors import ApifyApiError
+from cryptography.fernet import InvalidToken
 
 from app import db
 from app.models import ApifySetting
@@ -47,7 +47,13 @@ def _get_client():
         raise ApifyNotConfigured(
             "Token Apify belum diset. Silakan hubungi admin untuk konfigurasi."
         )
-    token = setting.get_token()
+    try:
+        token = setting.get_token()
+    except InvalidToken:
+        raise ApifyNotConfigured(
+            "Token Apify tersimpan dengan SECRET_KEY yang berbeda. "
+            "Admin perlu memasukkan ulang token di menu Apify Settings."
+        ) from None
     return ApifyClient(token), setting
 
 
@@ -68,13 +74,13 @@ def cek_saldo(simpan_ke_db=True):
         limits = user_client.limits()
     except ApifyApiError as e:
         if simpan_ke_db:
-            setting.last_check_error = str(e)
+            setting.last_check_error = str(e)[:255]
             setting.last_checked = datetime.utcnow()
             db.session.commit()
         raise
 
-    # Struktur response: usage berisi 'monthlyServiceUsage' / total biaya
-    # bulan ini; limits berisi 'maxMonthlyUsageUsd' (batas plan aktif).
+    # usage : totalUsageCreditsUsdAfterVolumeDiscount = biaya bulan ini
+    # limits: limits.maxMonthlyUsageUsd = batas plan aktif
     usage_usd = _extract_usage_usd(usage)
     limit_usd = _extract_limit_usd(limits)
 
@@ -93,36 +99,19 @@ def cek_saldo(simpan_ke_db=True):
 
 
 def _extract_usage_usd(usage_response):
-    """
-    Ekstrak total biaya bulan ini dari response monthly_usage().
-    Bentuk persis field bisa berbeda antar versi API, jadi kita coba
-    beberapa kemungkinan key secara defensif.
-    """
-    if usage_response is None:
-        return 0.0
-    # apify-client mengembalikan dict (atau objek mirip dict)
-    data = usage_response if isinstance(usage_response, dict) else dict(usage_response)
-    for key in ('monthlyServiceUsage', 'totalUsageCreditsUsd', 'usage'):
-        if key in data and isinstance(data[key], (int, float)):
+    """Total biaya bulan ini (USD) dari response monthly_usage()."""
+    data = usage_response or {}
+    for key in ('totalUsageCreditsUsdAfterVolumeDiscount',
+                'totalUsageCreditsUsdBeforeVolumeDiscount'):
+        if isinstance(data.get(key), (int, float)):
             return float(data[key])
-    # fallback: jika ada sub-dict 'total'
-    total = data.get('total')
-    if isinstance(total, (int, float)):
-        return float(total)
     return 0.0
 
 
 def _extract_limit_usd(limits_response):
-    if limits_response is None:
-        return None
-    data = limits_response if isinstance(limits_response, dict) else dict(limits_response)
-    for key in ('maxMonthlyUsageUsd', 'monthlyUsageCreditsUsd', 'limit'):
-        if key in data and isinstance(data[key], (int, float)):
-            return float(data[key])
-    current = data.get('current') or {}
-    if isinstance(current, dict) and isinstance(current.get('maxMonthlyUsageUsd'), (int, float)):
-        return float(current['maxMonthlyUsageUsd'])
-    return None
+    """Batas pemakaian bulanan (USD) dari response limits()."""
+    batas = ((limits_response or {}).get('limits') or {}).get('maxMonthlyUsageUsd')
+    return float(batas) if isinstance(batas, (int, float)) else None
 
 
 def pastikan_saldo_cukup():
@@ -143,8 +132,8 @@ def pastikan_saldo_cukup():
         try:
             cek_saldo()
             setting = ApifySetting.get_aktif()
-        except Exception:
-            pass
+        except ApifyApiError:
+            pass   # pakai status terakhir yang tersimpan
 
     if setting.status_saldo == 'kritis':
         raise ApifySaldoHabis(
@@ -226,8 +215,10 @@ def ambil_komentar(dataset_id: str):
         # Pengaman: lewati item yang ternyata balasan (replies_to_id terisi)
         if item.get('repliesToId'):
             continue
+        if not item.get('cid'):
+            continue   # misalnya baris error dari actor, bukan komentar
         items.append({
-            'cid': str(item.get('cid', '')),
+            'cid': str(item['cid']),
             'text': item.get('text', ''),
             'createTimeISO': item.get('createTimeISO'),
             'uniqueId': item.get('uniqueId'),

@@ -1,14 +1,14 @@
 # app/routes/main.py
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash
-from flask_login import login_required, current_user
+from flask_login import login_required
 from app.models import Dataset, DataItem, ModelMetric, CrawlVideo, CrawlComment
-from app.utils import generate_insight, get_word_frequencies
-from app.ml.predictor import predict_text
-from app.ml.normalisasi import clean_text, normalisasi_teks, hapus_stopword, bersihkan_untuk_model
+from app.utils import generate_insight, get_word_frequencies, hitung_sentimen
+from app.ml.predictor import predict_batch, siapkan_teks
 from app import db
 import app.tiktok_apify as tiktok_apify
 from app.tiktok_apify import ApifyNotConfigured, ApifySaldoHabis
 from datetime import datetime
+from sqlalchemy.exc import IntegrityError
 import re
 
 main_bp = Blueprint('main', __name__)
@@ -44,20 +44,15 @@ def _get_aktif():
     if not dataset:
         return None, dict(_DEFAULT_STATS), None
 
-    # Ambil hanya item yang sudah dilabeli
-    items = (DataItem.query
-             .filter_by(dataset_id=dataset.id)
-             .filter(DataItem.sentimen.isnot(None))
-             .all())
-    total = len(items)
+    jumlah = hitung_sentimen(dataset.id)
+    total  = sum(jumlah.values())
 
     if total == 0:
         return dataset, dict(_DEFAULT_STATS), None
 
-    sl  = [i.sentimen for i in items]
-    pos = sl.count('positive')
-    neg = sl.count('negative')
-    neu = sl.count('neutral')
+    pos = jumlah['positive']
+    neg = jumlah['negative']
+    neu = jumlah['neutral']
 
     pos_pct = round(pos / total * 100, 1)
     neg_pct = round(neg / total * 100, 1)
@@ -107,16 +102,11 @@ def index():
                        .scalar()) or 0
 
     if dataset and stats['total'] > 0:
-        items = (DataItem.query
-                 .filter_by(dataset_id=dataset.id)
-                 .filter(DataItem.sentimen.isnot(None))
-                 .all())
-        texts = [i.teks_asli for i in items]
+        texts = [t for (t,) in db.session.query(DataItem.teks_asli)
+                 .filter(DataItem.dataset_id == dataset.id)
+                 .filter(DataItem.sentimen.isnot(None))]
 
-        import pandas as pd
-        df_items = pd.DataFrame({'sentimen': [i.sentimen for i in items]})
-        insights  = generate_insight(df_items)
-
+        insights  = generate_insight(stats)
         word_freq = get_word_frequencies(texts, top_n=25)
 
         sample_pos = (DataItem.query
@@ -145,13 +135,8 @@ def index():
 
 @main_bp.route('/analisis')
 def analisis():
-    dataset, stats, metrik = _get_aktif()
-    return render_template(
-        'user/analisis.html',
-        dataset=dataset,
-        stats=stats,
-        metrik=metrik,
-    )
+    # Halaman analisis sudah digabung ke beranda
+    return redirect(url_for('main.index'))
 
 
 # ─── API Crawl TikTok ─────────────────────────────────────────────────────────
@@ -174,9 +159,9 @@ def api_crawl_tiktok_start():
 
     url = hasil
 
-    # Cek cache
+    # Cek cache. Video yang dulu gagal di-crawl boleh dicoba lagi.
     existing = CrawlVideo.query.filter_by(submitted_url=url).first()
-    if existing:
+    if existing and existing.status != 'gagal':
         return jsonify({
             'cached'  : True,
             'video_id': existing.id,
@@ -192,12 +177,12 @@ def api_crawl_tiktok_start():
     except Exception as e:
         return jsonify({'error': f'Gagal memulai crawling: {str(e)}'}), 502
 
-    video = CrawlVideo(
-        submitted_url    = url,
-        status           = 'crawling',
-        apify_run_id     = hasil_run['run_id'],
-        apify_dataset_id = hasil_run['dataset_id'],
-    )
+    video = existing or CrawlVideo(submitted_url=url)
+    video.status           = 'crawling'
+    video.error_message    = None
+    video.apify_run_id     = hasil_run['run_id']
+    video.apify_dataset_id = hasil_run['dataset_id']
+    video.waktu_crawl      = datetime.utcnow()
     db.session.add(video)
     db.session.commit()
 
@@ -227,9 +212,11 @@ def api_crawl_tiktok_status(video_id):
         try:
             komentar_raw = tiktok_apify.ambil_komentar(video.apify_dataset_id)
             bulk = []
+            sudah_ada = set()
             for item in komentar_raw:
-                if not item.get('text', '').strip():
+                if not (item.get('text') or '').strip() or item['cid'] in sudah_ada:
                     continue
+                sudah_ada.add(item['cid'])
                 bulk.append(CrawlComment(
                     video_id        = video.id,
                     cid             = item['cid'],
@@ -242,7 +229,12 @@ def api_crawl_tiktok_status(video_id):
             video.status          = 'siap_dianalisis'
             video.jumlah_komentar = len(bulk)
             db.session.commit()
+        except IntegrityError:
+            # Dua polling datang bersamaan dan yang lain sudah menyimpan duluan
+            db.session.rollback()
+            db.session.refresh(video)
         except Exception as e:
+            db.session.rollback()
             video.status        = 'gagal'
             video.error_message = str(e)[:255]
             db.session.commit()
@@ -252,7 +244,11 @@ def api_crawl_tiktok_status(video_id):
         video.error_message = f'Apify run {apify_status}'
         db.session.commit()
 
-    return jsonify({'status': video.status, 'video_id': video.id})
+    return jsonify({
+        'status'       : video.status,
+        'video_id'     : video.id,
+        'error_message': video.error_message,
+    })
 
 
 @main_bp.route('/api/crawl-tiktok/komentar/<int:video_id>')
@@ -291,55 +287,38 @@ def api_analisis_crawl(video_id):
     if not komentar_list:
         return jsonify({'error': 'Tidak ada komentar untuk dianalisis.'}), 400
 
+    # Komentar tanpa teks bermakna (hanya emoji/simbol) dilewati
+    teks_siap = [siapkan_teks(c.full_text) for c in komentar_list]
+    prediksi  = predict_batch([t for t in teks_siap if t])
+    if prediksi is None:
+        return jsonify({'error': 'Model SVM belum tersedia. Hubungi admin.'}), 503
+    prediksi = iter(prediksi)
+
     counts          = {'positive': 0, 'negative': 0, 'neutral': 0}
     results         = []
     jumlah_dilewati = 0
 
-    for comment in komentar_list:
-        # Cek apakah ada teks bermakna setelah preprocessing
-        cek = bersihkan_untuk_model(
-            hapus_stopword(
-                normalisasi_teks(
-                    clean_text(str(comment.full_text))
-                )
-            )
-        )
-
-        if not cek:
-            comment.sentimen         = None
-            comment.confidence       = None
-            comment.teks_normalisasi = None
+    for comment, teks in zip(komentar_list, teks_siap):
+        if teks:
+            pred = next(prediksi)
+            counts[pred['sentimen']] += 1
+        else:
+            pred = {'sentimen': None, 'confidence': None}
             jumlah_dilewati += 1
-            results.append({
-                'cid'             : comment.cid,
-                'teks'            : comment.full_text,
-                'teks_normalisasi': None,
-                'unique_id'       : comment.unique_id,
-                'digg_count'      : comment.digg_count,
-                'sentimen'        : None,
-                'confidence'      : None,
-                'dilewati'        : True,
-            })
-            continue
-
-        pred = predict_text(comment.full_text)
-        if pred is None:
-            return jsonify({'error': 'Model SVM belum tersedia. Hubungi admin.'}), 503
 
         comment.sentimen         = pred['sentimen']
         comment.confidence       = pred['confidence']
-        comment.teks_normalisasi = pred['teks_normalisasi']
+        comment.teks_normalisasi = teks or None
 
-        counts[pred['sentimen']] = counts.get(pred['sentimen'], 0) + 1
         results.append({
             'cid'             : comment.cid,
             'teks'            : comment.full_text,
-            'teks_normalisasi': pred['teks_normalisasi'],
+            'teks_normalisasi': comment.teks_normalisasi,
             'unique_id'       : comment.unique_id,
             'digg_count'      : comment.digg_count,
-            'sentimen'        : pred['sentimen'],
-            'confidence'      : pred['confidence'],
-            'dilewati'        : False,
+            'sentimen'        : comment.sentimen,
+            'confidence'      : comment.confidence,
+            'dilewati'        : not teks,
         })
 
     total = len(komentar_list) - jumlah_dilewati

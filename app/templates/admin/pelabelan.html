@@ -40,25 +40,22 @@
     </div>
 
     <p class="text-xs text-gray-400 dark:text-gray-500">
-      Harap tunggu dan jangan menutup atau merefresh halaman ini.<br>
-      Proses akan selesai otomatis.
+      Jangan tutup halaman ini sampai selesai.<br>
+      Bila terputus, label yang sudah jadi tetap tersimpan dan bisa dilanjutkan.
     </p>
 
     {# Estimasi waktu #}
     <div id="overlayEta" class="mt-3 text-[11px] text-gray-300 dark:text-gray-600"></div>
 
-    {# Tombol paksa berhenti — muncul setelah 60 detik tanpa progress #}
-    <div id="overlayStuckWarn" class="hidden mt-4">
-      <div class="mb-3 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400">
-        ⚠️ Proses sepertinya macet. Ini bisa terjadi saat model pertama kali dimuat (butuh 1-2 menit). Tunggu sebentar atau paksa berhenti untuk coba ulang.
-      </div>
-      <form method="POST" action="/admin/pelabelan/reset-job">
-        <button type="submit"
-                class="w-full rounded-lg border border-error-300 bg-error-50 px-4 py-2 text-xs font-semibold text-error-600 hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
-          Paksa Berhenti & Coba Ulang
-        </button>
-      </form>
-    </div>
+    {# Pesan gangguan sementara dari Hugging Face #}
+    <div id="overlaySibuk" class="mt-4 hidden rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400"></div>
+
+    <form method="POST" action="{{ url_for('admin.pelabelan_reset_job') }}" id="formHenti" class="mt-4">
+      <button type="submit"
+              class="w-full rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400">
+        Hentikan
+      </button>
+    </form>
   </div>
 </div>
 
@@ -83,13 +80,13 @@
 
 {% else %}
 
-{# ── Warning: package transformers ── #}
-{% if not model_tersedia %}
+{# ── Warning: mesin IndoBERT belum siap ── #}
+{% if not mesin %}
 <div class="mb-5 flex items-start gap-3 rounded-xl border border-error-200 bg-error-50 p-4 dark:border-error-500/30 dark:bg-error-500/10">
   <svg class="mt-0.5 shrink-0 text-error-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.75.75 0 0 1 .75.75v3.96a.75.75 0 0 1-1.5 0V7.21a.75.75 0 0 1 .75-.75Zm.01 6.95a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Z" fill="#D92D20"/></svg>
   <div>
-    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Package <code>transformers</code> belum terinstall</p>
-    <p class="mt-1 font-mono text-xs text-error-600 dark:text-error-500">pip install transformers torch sentencepiece</p>
+    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Mesin IndoBERT belum disiapkan</p>
+    <p class="mt-1 text-xs leading-relaxed text-error-600 dark:text-error-500">Jalankan aplikasi ini di laptop dengan <code class="font-semibold">DATABASE_URL</code> yang sama lalu labeli dari sana (gratis), atau isi <code class="font-semibold">HF_TOKEN</code> di server (berbayar). Langkahnya ada di DEPLOY.md.</p>
   </div>
 </div>
 {% endif %}
@@ -109,6 +106,9 @@
                 <span class="font-semibold text-warning-600 dark:text-warning-400">neutral</span> ·
                 <span class="font-semibold text-error-600 dark:text-error-400">negative</span>
       </p>
+      {% if mesin %}
+      <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Dijalankan {{ 'di komputer ini' if mesin == 'lokal' else 'lewat Hugging Face' }}.</p>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -144,7 +144,7 @@
 <div class="mb-5 flex items-start gap-3 rounded-xl border border-error-200 bg-error-50 p-4 dark:border-error-500/30 dark:bg-error-500/10">
   <svg class="mt-0.5 shrink-0 text-error-500" width="18" height="18" viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" d="M10 18.33A8.33 8.33 0 1 0 10 1.67a8.33 8.33 0 0 0 0 16.66ZM10 6.46a.75.75 0 0 1 .75.75v3.96a.75.75 0 0 1-1.5 0V7.21a.75.75 0 0 1 .75-.75Zm.01 6.95a.92.92 0 1 0 0 1.84.92.92 0 0 0 0-1.84Z" fill="#D92D20"/></svg>
   <div>
-    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Pelabelan sebelumnya gagal</p>
+    <p class="text-sm font-semibold text-error-700 dark:text-error-400">Pelabelan terakhir terhenti</p>
     {% if job.error_message %}
     <p class="mt-0.5 font-mono text-xs text-error-600 dark:text-error-500">{{ job.error_message }}</p>
     {% endif %}
@@ -153,14 +153,17 @@
 {% endif %}
 
 {# ── Tombol Mulai ── #}
+{% set terpotong = 0 < stats.sudah < stats.siap %}
 <div class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
   <div class="flex items-center justify-between">
     <div>
       <p class="text-sm font-semibold text-gray-800 dark:text-white/90">
-        {% if dataset.sudah_labeled %}Pelabelan sudah selesai{% else %}Siap dilabeli{% endif %}
+        {% if terpotong %}Pelabelan belum selesai{% elif dataset.sudah_labeled %}Pelabelan sudah selesai{% else %}Siap dilabeli{% endif %}
       </p>
       <p class="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
-        {% if dataset.sudah_labeled %}
+        {% if terpotong %}
+          {{ '{:,}'.format(stats.sudah) }} dari {{ '{:,}'.format(stats.siap) }} item sudah dilabeli.
+        {% elif dataset.sudah_labeled %}
           Kamu bisa jalankan ulang untuk memperbarui label.
         {% else %}
           {{ '{:,}'.format(stats.siap) }} item siap dilabeli menggunakan IndoBERT.
@@ -168,15 +171,20 @@
       </p>
     </div>
 
-    <form method="POST" action="{{ url_for('admin.pelabelan_mulai') }}" id="formMulai">
-      <button type="button" id="btnMulai"
-              {% if not model_tersedia or stats.siap == 0 %}disabled{% endif %}
-              onclick="konfirmasiMulai()"
-              class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="7" y1="7" x2="7.01" y2="7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        {% if dataset.sudah_labeled %}Labeli Ulang{% else %}Mulai Pelabelan{% endif %}
+    <div class="flex items-center gap-2.5">
+      {% if terpotong %}
+      <button type="button" class="btn-label rounded-xl border border-gray-200 px-4 py-3 text-xs font-semibold text-gray-500 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5"
+              data-ulang="1" {% if not mesin %}disabled{% endif %}>
+        Ulang dari Awal
       </button>
-    </form>
+      {% endif %}
+      <button type="button" data-ulang="{{ '0' if terpotong else '1' }}"
+              {% if not mesin or stats.siap == 0 %}disabled{% endif %}
+              class="btn-label inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="7" y1="7" x2="7.01" y2="7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        {% if terpotong %}Lanjutkan{% elif dataset.sudah_labeled %}Labeli Ulang{% else %}Mulai Pelabelan{% endif %}
+      </button>
+    </div>
   </div>
 </div>
 
@@ -308,164 +316,125 @@
 {% if dataset and dataset.sudah_preprocessed %}
 <script>
 (function () {
-  const datasetId     = {{ dataset.id }};
-  const urlMulai      = "{{ url_for('admin.pelabelan_mulai') }}";
+  // Server melabeli sepotong demi sepotong; halaman ini meminta potongan
+  // berikutnya sampai statusnya bukan 'running' lagi.
+  const urlMulai     = "{{ url_for('admin.pelabelan_mulai') }}";
+  const urlProses    = "{{ url_for('admin.api_pelabelan_proses', dataset_id=dataset.id) }}";
+  const sudahAda     = {{ stats.sudah }};
   const overlay      = document.getElementById('lockOverlay');
   const overlayBar   = document.getElementById('overlayBar');
   const overlayLabel = document.getElementById('overlayLabel');
   const overlayCount = document.getElementById('overlayCount');
   const overlayPct   = document.getElementById('overlayPct');
   const overlayEta   = document.getElementById('overlayEta');
-  const stuckWarn    = document.getElementById('overlayStuckWarn');
-  const btnMulai     = document.getElementById('btnMulai');
+  const overlaySibuk = document.getElementById('overlaySibuk');
+  const tombol       = document.querySelectorAll('.btn-label');
+  const MAKS_GAGAL   = 20;   // percobaan beruntun tanpa kemajuan
 
-  let pollTimer      = null;
-  let startTime      = null;
-  let lastProgress   = -1;
-  let lastChangeTime = Date.now();
-  const STUCK_MS     = 90000; // 90 detik tanpa progress = kemungkinan stuck
+  let berjalan = false;
+  const jeda = ms => new Promise(r => setTimeout(r, ms));
 
-  // ── Tampilkan / sembunyikan overlay ──────────────────────────────────────
-  function showOverlay() {
-    overlay.classList.remove('hidden');
-    overlay.classList.add('flex');
-    document.body.style.overflow = 'hidden';
-    if (btnMulai) btnMulai.disabled = true;
+  function tampilkanOverlay(tampil) {
+    overlay.classList.toggle('hidden', !tampil);
+    overlay.classList.toggle('flex', tampil);
+    document.body.style.overflow = tampil ? 'hidden' : '';
   }
 
-  function hideOverlay() {
-    overlay.classList.add('hidden');
-    overlay.classList.remove('flex');
-    document.body.style.overflow = '';
-    if (btnMulai) btnMulai.disabled = false;
+  async function kirim(url) {
+    const res  = await fetch(url, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+    return data;
   }
 
-  // ── Update angka di overlay ───────────────────────────────────────────────
-  function updateOverlay(data) {
-    const pct = data.pct || 0;
-    overlayBar.style.width   = pct + '%';
-    overlayPct.textContent   = pct + '%';
-    overlayCount.textContent = (data.sudah || 0) + ' / ' + (data.total || 0) + ' data';
-    overlayLabel.textContent = 'Memproses data ke-' + (data.sudah || 0) + '...';
-
-    if (startTime && data.sudah > 0 && data.total > 0) {
-      const elapsed = (Date.now() - startTime) / 1000;
-      const rate    = data.sudah / elapsed;
-      const sisa    = data.total - data.sudah;
-      const etaSec  = Math.round(sisa / rate);
-      if (etaSec > 0 && rate > 0) {
-        const mnt = Math.floor(etaSec / 60);
-        const dtk = etaSec % 60;
-        overlayEta.textContent = mnt > 0
-          ? `Estimasi selesai: ~${mnt} menit ${dtk} detik`
-          : `Estimasi selesai: ~${dtk} detik`;
-      }
-    }
+  function perbarui(data) {
+    overlayBar.style.width   = data.pct + '%';
+    overlayPct.textContent   = data.pct + '%';
+    overlayCount.textContent = data.sudah + ' / ' + data.total + ' data';
+    overlayLabel.textContent = 'Memproses...';
   }
 
-  // ── Polling ───────────────────────────────────────────────────────────────
-  function stopPolling() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  function perbaruiEta(data, awal) {
+    const baru = data.sudah - awal.sudah;
+    if (baru <= 0) return;
+    const detik = Math.round((Date.now() - awal.waktu) / 1000 / baru * (data.total - data.sudah));
+    overlayEta.textContent = detik >= 60
+      ? `Estimasi selesai: ~${Math.floor(detik / 60)} menit ${detik % 60} detik`
+      : `Estimasi selesai: ~${detik} detik`;
   }
 
-  function startPolling() {
-    if (pollTimer) return;
-    startTime = startTime || Date.now();
+  function pesanSibuk(teks) {
+    overlaySibuk.textContent = teks || '';
+    overlaySibuk.classList.toggle('hidden', !teks);
+  }
 
-    pollTimer = setInterval(async () => {
+  async function proses(data) {
+    berjalan = true;
+    tampilkanOverlay(true);
+    if (data) perbarui(data);
+
+    let awal  = data ? { sudah: data.sudah, waktu: Date.now() } : null;
+    let gagal = 0;
+    let terakhir = data ? data.sudah : -1;
+
+    while (berjalan) {
+      let sibuk;
       try {
-        const res  = await fetch(`/admin/api/labeling-progress/${datasetId}`);
-        const data = await res.json();
+        data  = await kirim(urlProses);
+        sibuk = data.sibuk;
+        if (data.status !== 'running') break;
+        awal = awal || { sudah: data.sudah, waktu: Date.now() };
+        perbarui(data);
+        perbaruiEta(data, awal);
+        gagal    = data.sudah > terakhir ? 0 : gagal + 1;
+        terakhir = data.sudah;
+      } catch (e) {
+        sibuk = 'Koneksi ke server terputus.';
+        gagal++;
+      }
+      if (gagal >= MAKS_GAGAL) {
+        berjalan = false;
+        tampilkanOverlay(false);
+        alert('Pelabelan dihentikan karena tidak ada kemajuan. ' + (sibuk || '') + ' Muat ulang halaman untuk melanjutkan.');
+        return;
+      }
+      pesanSibuk(sibuk ? sibuk + ' Mencoba lagi...' : '');
+      if (sibuk) await jeda(5000);
+    }
 
-        if (data.status === 'running') {
-          updateOverlay(data);
-
-          // Deteksi stuck: progress tidak berubah > STUCK_MS
-          if (data.sudah !== lastProgress) {
-            lastProgress   = data.sudah;
-            lastChangeTime = Date.now();
-            if (stuckWarn) stuckWarn.classList.add('hidden');
-          } else if (Date.now() - lastChangeTime > STUCK_MS) {
-            if (stuckWarn) stuckWarn.classList.remove('hidden');
-            overlayLabel.textContent = '⚠️ Proses mungkin macet — lihat opsi di bawah';
-          }
-
-        } else if (data.status === 'selesai') {
-          updateOverlay({ ...data, pct: 100 });
-          overlayLabel.textContent = '✓ Pelabelan selesai! Memuat ulang...';
-          if (overlayEta) overlayEta.textContent = '';
-          stopPolling();
-          setTimeout(() => location.reload(), 1500);
-
-        } else if (data.status === 'gagal') {
-          hideOverlay();
-          stopPolling();
-          alert('Pelabelan dihentikan: ' + (data.error_message || 'Silakan coba ulang.'));
-          location.reload();
-
-        } else {
-          // idle
-          hideOverlay();
-          stopPolling();
-        }
-      } catch (e) { /* abaikan error jaringan */ }
-    }, 2000);
+    if (!berjalan) return;
+    berjalan = false;
+    if (data.status === 'selesai') {
+      perbarui({ ...data, pct: 100 });
+      overlayLabel.textContent = '✓ Pelabelan selesai! Memuat ulang...';
+      overlayEta.textContent   = '';
+      await jeda(1200);
+    }
+    location.reload();
   }
 
-  // ── Init ─────────────────────────────────────────────────────────────────
-  (async function init() {
+  async function mulai(ulang) {
+    if (ulang && sudahAda > 0 && !confirm(
+      sudahAda + ' label yang sudah ada akan dihapus dan dibuat ulang. Lanjutkan?'
+    )) return;
+
+    tombol.forEach(b => b.disabled = true);
     try {
-      const res  = await fetch(`/admin/api/labeling-progress/${datasetId}`);
-      const data = await res.json();
-      if (data.status === 'running') {
-        showOverlay();
-        updateOverlay(data);
-        lastProgress = data.sudah;
-        startPolling();
-      }
-    } catch (e) {}
-  })();
-
-  // ── Konfirmasi & submit ───────────────────────────────────────────────────
-  window.konfirmasiMulai = async function () {
-    const sudah = {{ stats.sudah }};
-    if (sudah > 0) {
-      if (!confirm(
-        'Data yang sudah dilabeli (' + sudah + ' item) akan di-reset dan dilabeli ulang.\n\n' +
-        'Proses ini memakan waktu cukup lama.\n\nLanjutkan?'
-      )) return;
+      proses(await kirim(urlMulai + (ulang ? '?ulang=1' : '')));
+    } catch (e) {
+      alert('Pelabelan tidak bisa dimulai: ' + e.message);
+      tombol.forEach(b => b.disabled = false);
     }
+  }
 
-    // Tampilkan overlay DULU sebelum submit
-    showOverlay();
-    overlayLabel.textContent = 'Mempersiapkan proses pelabelan...';
-    if (overlayEta) overlayEta.textContent = 'Menginisialisasi model IndoBERT... (30-60 detik pertama kali)';
-    if (btnMulai) btnMulai.disabled = true;
-
-    try {
-      // Submit via fetch — overlay tidak hilang karena tidak ada page reload
-      await fetch(urlMulai, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        redirect: 'manual',
-      });
-    } catch (e) { /* abaikan */ }
-
-    // Mulai polling setelah 2 detik
-    setTimeout(() => {
-      lastProgress   = -1;
-      lastChangeTime = Date.now();
-      startPolling();
-    }, 2000);
-  };
-
-  // Cegah tutup tab saat proses berjalan
-  window.addEventListener('beforeunload', function (e) {
-    if (pollTimer) {
-      e.preventDefault();
-      e.returnValue = 'Pelabelan IndoBERT sedang berjalan. Yakin ingin meninggalkan halaman?';
-    }
+  tombol.forEach(b => b.addEventListener('click', () => mulai(b.dataset.ulang === '1')));
+  document.getElementById('formHenti').addEventListener('submit', () => { berjalan = false; });
+  window.addEventListener('beforeunload', e => {
+    if (berjalan) { e.preventDefault(); e.returnValue = ''; }
   });
+
+  // Tab sempat ditutup saat pelabelan berjalan: lanjutkan otomatis
+  {% if job and job.status == 'running' %}proses(null);{% endif %}
 })();
 </script>
 {% endif %}

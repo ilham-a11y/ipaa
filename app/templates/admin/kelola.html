@@ -347,11 +347,16 @@
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
             <p class="text-sm font-medium text-gray-500 dark:text-gray-400" x-text="fileName || 'Klik untuk pilih file CSV'"></p>
-            <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" x-show="!fileName">Format .csv &middot; Maksimal 16MB</p>
+            <p class="mt-1 text-xs text-gray-400 dark:text-gray-500" x-show="!fileName">Format .csv &middot; Maksimal {{ config.MAX_UPLOAD_MB }} MB</p>
           </div>
           <input type="file" name="file" accept=".csv" required
                  x-ref="fileInput"
-                 @change="fileName = $event.target.files[0]?.name || ''"
+                 @change="const f = $event.target.files[0];
+                          if (f && f.size > {{ config.MAX_CONTENT_LENGTH }}) {
+                            alert('File terlalu besar. Maksimal {{ config.MAX_UPLOAD_MB }} MB.');
+                            $event.target.value = '';
+                          }
+                          fileName = $event.target.files[0]?.name || ''"
                  class="hidden"/>
         </div>
 

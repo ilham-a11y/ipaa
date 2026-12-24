@@ -406,6 +406,14 @@
   }
   function hideError() { errorBox.classList.add('hidden'); }
 
+  // Teks komentar berasal dari pengguna TikTok, jadi wajib di-escape
+  // sebelum dimasukkan ke innerHTML.
+  function esc(teks) {
+    const el = document.createElement('div');
+    el.textContent = teks ?? '';
+    return el.innerHTML;
+  }
+
   const badgeClass = {
     positive: 'bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400',
     negative: 'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-400',
@@ -475,8 +483,8 @@
       <tr class="hover:bg-gray-25 dark:hover:bg-gray-800/50">
         <td class="px-3.5 py-3 text-xs text-gray-400 dark:text-gray-500">${mulai + i + 1}</td>
         <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">
-          ${teksTampil}
-          <div class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">@${k.unique_id || 'pengguna'} &nbsp;.&nbsp; ${k.digg_count || 0} suka</div>
+          ${esc(teksTampil)}
+          <div class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">@${esc(k.unique_id || 'pengguna')} &nbsp;.&nbsp; ${k.digg_count || 0} suka</div>
         </td>
         <td class="px-3.5 py-3">${sentimenCell}</td>
         <td class="px-3.5 py-3 text-gray-600 dark:text-gray-300">${k.confidence ? k.confidence + '%' : '-'}</td>
@@ -503,6 +511,7 @@
   };
 
   async function muatKomentar(videoId) {
+    currentVideoId = videoId;
     const res = await fetch(`/api/crawl-tiktok/komentar/${videoId}`);
     const data = await res.json();
     jumlahLabel.textContent = `(${data.jumlah_komentar})`;
@@ -583,7 +592,7 @@
         return;
       }
 
-      if (data.cached) {
+      if (data.cached && data.status !== 'crawling') {
         statusBox.classList.add('hidden');
         await muatKomentar(data.video_id);
         btnCrawl.disabled = false;

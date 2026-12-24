@@ -6,14 +6,14 @@
   <title>{% block title %}SentimenJalan Bone{% endblock %}</title>
   <!-- v=20260629-2: ganti angka ini setiap kali style.css/main.js di-build ulang,
        supaya browser tidak memakai versi cache lama dari static/dist/. -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='dist/style.css') }}?v=20260629-4"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dist/style.css') }}?v=20261224-1"/>
   {% block extra_css %}{% endblock %}
 </head>
 <body class="font-outfit {% block body_class %}{% endblock %}">
 
 {% block body %}{% endblock %}
 
-<script src="{{ url_for('static', filename='dist/main.js') }}?v=20260629-4"></script>
+<script src="{{ url_for('static', filename='dist/main.js') }}?v=20261224-1"></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

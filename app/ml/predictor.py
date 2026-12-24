@@ -1,89 +1,87 @@
 # app/ml/predictor.py
 """
-Prediksi sentimen real-time untuk komentar TikTok (CrawlComment).
+Prediksi sentimen untuk komentar TikTok (CrawlComment).
 
 Alur preprocessing HARUS konsisten dengan pipeline training (trainer.py):
   clean_text → normalisasi_teks → hapus_stopword → bersihkan_untuk_model → TF-IDF → SVM
 """
 
-import joblib
+import io
 import os
-import numpy as np
+
 from flask import current_app
 
+from app import db
 from app.ml.normalisasi import (
     clean_text,
     normalisasi_teks,
     hapus_stopword,
     bersihkan_untuk_model,
 )
+from app.models import ModelTersimpan
+
+# Model yang sedang ada di memori. 'versi' = id baris ModelTersimpan,
+# atau 'bawaan' untuk file di folder model/.
+_cache = {'versi': None, 'model': None, 'vectorizer': None}
 
 
 def load_model():
-    """Load model SVM dan vectorizer dari file .pkl."""
-    model_path      = current_app.config['MODEL_PATH']
-    vectorizer_path = current_app.config['VECTORIZER_PATH']
+    """
+    Ambil model SVM dan vectorizer: hasil training terbaru dari database,
+    atau model bawaan bila belum pernah training. Dibaca ulang hanya bila
+    versinya berubah.
+    """
+    versi = db.session.query(db.func.max(ModelTersimpan.id)).scalar() or 'bawaan'
+    if _cache['versi'] == versi:
+        return _cache['model'], _cache['vectorizer']
 
-    if not os.path.exists(model_path) or not os.path.exists(vectorizer_path):
-        return None, None
+    import joblib
 
-    model      = joblib.load(model_path)
-    vectorizer = joblib.load(vectorizer_path)
+    if versi == 'bawaan':
+        model_path      = current_app.config['MODEL_PATH']
+        vectorizer_path = current_app.config['VECTORIZER_PATH']
+        if not os.path.exists(model_path) or not os.path.exists(vectorizer_path):
+            return None, None
+        model      = joblib.load(model_path)
+        vectorizer = joblib.load(vectorizer_path)
+    else:
+        baris      = db.session.get(ModelTersimpan, versi)
+        model      = joblib.load(io.BytesIO(baris.model))
+        vectorizer = joblib.load(io.BytesIO(baris.vectorizer))
+
+    _cache.update(versi=versi, model=model, vectorizer=vectorizer)
     return model, vectorizer
 
 
-def predict_text(teks: str) -> dict | None:
+def siapkan_teks(teks: str) -> str:
+    """Preprocessing lengkap satu komentar. String kosong = tidak ada teks bermakna."""
+    return bersihkan_untuk_model(
+        hapus_stopword(normalisasi_teks(clean_text(str(teks))))
+    )
+
+
+def predict_batch(teks_siap: list) -> list | None:
     """
-    Prediksi sentimen dari satu teks komentar TikTok.
+    Prediksi banyak teks sekaligus.
 
-    Preprocessing pipeline (sama persis dengan training):
-        1. clean_text           → lowercase, hapus mention/URL/hashtag/karakter aneh
-        2. normalisasi_teks     → konversi slang ke bentuk baku
-        3. hapus_stopword       → Sastrawi stopword removal
-        4. bersihkan_untuk_model → hapus sisa emoji/simbol sebelum TF-IDF
-        5. TF-IDF transform
-        6. SVM predict_proba
-        7. Ambil label dengan probabilitas tertinggi
-
+    Parameter:
+        teks_siap: list teks hasil siapkan_teks(), tidak boleh kosong
     Return:
-        dict: {
-            'sentimen'         : str,   # positive / neutral / negative
-            'confidence'       : float, # persentase keyakinan (0–100)
-            'proba'            : dict,  # {kelas: pct} semua kelas
-            'teks_normalisasi' : str,   # representasi final yang dipakai model
-        }
-        None jika model belum tersedia.
+        list of {'sentimen': str, 'confidence': float (0–100)} dengan urutan
+        yang sama, atau None jika model belum tersedia.
     """
     model, vectorizer = load_model()
     if model is None:
         return None
+    if not teks_siap:
+        return []
 
-    # Pipeline preprocessing
-    teks_bersih = clean_text(teks)
-    teks_bersih = normalisasi_teks(teks_bersih)
-    teks_bersih = hapus_stopword(teks_bersih)
-    teks_final  = bersihkan_untuk_model(teks_bersih)
-
-    # Transformasi TF-IDF
-    vec = vectorizer.transform([teks_final])
-
-    # Prediksi probabilitas
-    proba_arr = model.predict_proba(vec)[0]
-    classes   = model.classes_
-
-    # Label dari probabilitas tertinggi
-    best_idx   = int(np.argmax(proba_arr))
-    label      = classes[best_idx]
-    confidence = round(float(proba_arr[best_idx]) * 100, 1)
-
-    proba_dict = {
-        cls: round(float(prob) * 100, 1)
-        for cls, prob in zip(classes, proba_arr)
-    }
-
-    return {
-        'sentimen'         : label,
-        'confidence'       : confidence,
-        'proba'            : proba_dict,
-        'teks_normalisasi' : teks_final,
-    }
+    proba = model.predict_proba(vectorizer.transform(teks_siap))
+    hasil = []
+    for baris in proba:
+        terbaik = int(baris.argmax())
+        hasil.append({
+            'sentimen'  : str(model.classes_[terbaik]),
+            'confidence': round(float(baris[terbaik]) * 100, 1),
+        })
+    return hasil

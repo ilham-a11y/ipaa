@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "regions": ["sin1"],
+  "functions": {
+    "wsgi.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{data/**,frontend/**,public/**,*.md,pindah_data.py,create_admin.py,requirements-lokal.txt}"
+    }
+  }
+}

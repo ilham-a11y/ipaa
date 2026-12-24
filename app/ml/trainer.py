@@ -9,25 +9,21 @@ Pipeline:
   TF-IDF Vectorizer (max_features=5000, ngram (1,2), sublinear_tf)
   → SVM (kernel=rbf, C=1.0, gamma=scale, probability=True)
   → Evaluasi (accuracy, precision, recall, f1, report, confusion matrix)
-  → Simpan model & vectorizer ke file .pkl
+  → Kembalikan model & vectorizer sebagai bytes joblib (disimpan ke database)
 """
 
-import joblib
+import io
 import json
-import os
-import pandas as pd
-
-from sklearn.svm import SVC
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import (
-    accuracy_score, precision_score, recall_score,
-    f1_score, classification_report, confusion_matrix,
-)
-from flask import current_app
 
 
-def train_model(df: pd.DataFrame) -> dict:
+def _ke_bytes(objek) -> bytes:
+    import joblib
+    buffer = io.BytesIO()
+    joblib.dump(objek, buffer, compress=3)
+    return buffer.getvalue()
+
+
+def train_model(df) -> dict:
     """
     Latih model SVM dengan TF-IDF dari DataFrame berlabel.
 
@@ -40,9 +36,18 @@ def train_model(df: pd.DataFrame) -> dict:
         dict: {
             'akurasi', 'precision', 'recall', 'f1',
             'report_json', 'confusion_json',
-            'model_path', 'vectorizer_path'
+            'model_bytes', 'vectorizer_bytes'
         }
     """
+    # Diimpor di sini supaya halaman lain tidak ikut menunggu scikit-learn dimuat
+    from sklearn.svm import SVC
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.model_selection import train_test_split
+    from sklearn.metrics import (
+        accuracy_score, precision_score, recall_score,
+        f1_score, classification_report, confusion_matrix,
+    )
+
     X = df['full_text'].astype(str)
     y = df['sentimen'].astype(str)
 
@@ -92,14 +97,6 @@ def train_model(df: pd.DataFrame) -> dict:
         y_test, y_pred, labels=model.classes_
     ).tolist()
 
-    # Simpan model & vectorizer ke folder model/
-    model_path      = current_app.config['MODEL_PATH']
-    vectorizer_path = current_app.config['VECTORIZER_PATH']
-
-    os.makedirs(os.path.dirname(model_path), exist_ok=True)
-    joblib.dump(model, model_path)
-    joblib.dump(vectorizer, vectorizer_path)
-
     return {
         'akurasi'        : akurasi,
         'precision'      : precision,
@@ -110,6 +107,6 @@ def train_model(df: pd.DataFrame) -> dict:
             'labels': list(model.classes_),
             'matrix': cm,
         }),
-        'model_path'      : model_path,
-        'vectorizer_path' : vectorizer_path,
+        'model_bytes'      : _ke_bytes(model),
+        'vectorizer_bytes' : _ke_bytes(vectorizer),
     }

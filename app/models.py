@@ -3,12 +3,13 @@ from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
 from cryptography.fernet import Fernet
+from sqlalchemy.dialects.mysql import LONGBLOB
 from flask import current_app
 
 
 @login_manager.user_loader
 def load_user(user_id):
-    return Admin.query.get(int(user_id))
+    return db.session.get(Admin, int(user_id))
 
 
 # ─── Admin ────────────────────────────────────────────────────────────────────
@@ -153,14 +154,12 @@ class DataItem(db.Model):
 
 class LabelingJob(db.Model):
     """
-    Melacak progres pelabelan IndoBERT yang berjalan di background thread.
+    Melacak progres pelabelan IndoBERT.
 
     Satu dataset hanya punya satu LabelingJob (uselist=False di relasi).
-    Dibuat saat user klik "Mulai Pelabelan", diupdate setiap N item selesai
-    dilabeli, dan ditandai 'selesai' atau 'gagal' saat proses berakhir.
-
-    Frontend polling endpoint /admin/api/labeling-progress/<dataset_id>
-    setiap 3 detik dan membaca field ini untuk menampilkan progress bar.
+    Dibuat saat user klik "Mulai Pelabelan" dan diupdate setiap potongan data
+    selesai dilabeli. Potongan demi potongan diminta oleh halaman Pelabelan
+    lewat POST /admin/api/pelabelan-proses/<dataset_id>.
     """
     __tablename__ = 'labeling_job'
 
@@ -217,6 +216,24 @@ class ModelMetric(db.Model):
 
     def __repr__(self):
         return f'<ModelMetric dataset_id={self.dataset_id} akurasi={self.akurasi}>'
+
+
+# ─── ModelTersimpan ───────────────────────────────────────────────────────────
+
+class ModelTersimpan(db.Model):
+    """
+    Model SVM + TF-IDF hasil training dari panel admin (format joblib).
+    Disimpan di database karena disk di Vercel tidak permanen. Hanya baris
+    terbaru yang dipakai; bila kosong, dipakai model bawaan di folder model/.
+    """
+    __tablename__ = 'model_tersimpan'
+
+    _BLOB = db.LargeBinary().with_variant(LONGBLOB(), 'mysql')
+
+    id         = db.Column(db.Integer, primary_key=True)
+    model      = db.Column(_BLOB, nullable=False)
+    vectorizer = db.Column(_BLOB, nullable=False)
+    dibuat     = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 # ─── ApifySetting ─────────────────────────────────────────────────────────────

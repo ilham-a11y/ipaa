@@ -1,22 +1,24 @@
+# Dependensi untuk Vercel (Python 3.12). Untuk melabeli dengan IndoBERT di
+# laptop, pakai requirements-lokal.txt.
 Flask==3.0.3
 Flask-SQLAlchemy==3.1.1
 Flask-Login==0.6.3
+Werkzeug==3.0.3
+SQLAlchemy==2.0.36
+
+# Database: MySQL (PyMySQL) atau Postgres (psycopg2)
 PyMySQL==1.1.1
+psycopg2-binary==2.9.10
+certifi
 cryptography==42.0.8
+
+# Versi scikit-learn harus sama dengan saat model/*.pkl dibuat
+numpy==1.26.4
 pandas==2.2.2
 scikit-learn==1.5.1
 joblib==1.4.2
-Werkzeug==3.0.3
-openpyxl==3.1.2
-apify-client
 PySastrawi==1.2.1
 
-# NumPy — wajib <2.0 supaya kompatibel dengan PyTorch
-# NumPy 2.x breaking change: tidak kompatibel dengan torch versi lama
-numpy>=1.24,<2.0
-
-# IndoBERT pelabelan otomatis
-# torch 2.3 kompatibel dengan numpy<2.0 dan transformers 4.41
-transformers==4.41.2
-torch==2.3.0
-sentencepiece==0.2.0
+# Tetap di 2.x: versi 3 mengembalikan objek, bukan dict
+apify-client==2.5.1
+requests==2.32.3

@@ -1,37 +1,40 @@
 # app/utils.py
-import os
-import pandas as pd
-from flask import current_app
-
-
-def allowed_file(filename: str) -> bool:
-    """Cek apakah ekstensi file diizinkan."""
-    return (
-        '.' in filename and
-        filename.rsplit('.', 1)[1].lower()
-        in current_app.config.get('ALLOWED_EXTENSIONS', {'csv'})
-    )
-
-
-def generate_insight(df_items: pd.DataFrame) -> list:
+def hitung_sentimen(dataset_id: int) -> dict:
     """
-    Generate insight otomatis dari DataFrame berlabel.
+    Jumlah item per sentimen, dihitung oleh database supaya ribuan teks
+    tidak perlu ikut terkirim hanya untuk dihitung.
+
+    Return: {'positive': int, 'negative': int, 'neutral': int}
+    """
+    from app import db
+    from app.models import DataItem
+
+    baris = (db.session.query(DataItem.sentimen, db.func.count(DataItem.id))
+             .filter(DataItem.dataset_id == dataset_id)
+             .filter(DataItem.sentimen.isnot(None))
+             .group_by(DataItem.sentimen)
+             .all())
+    return {'positive': 0, 'negative': 0, 'neutral': 0, **dict(map(tuple, baris))}
+
+
+def generate_insight(counts: dict) -> list:
+    """
+    Generate insight otomatis dari jumlah komentar per sentimen.
 
     Parameter:
-        df_items: DataFrame dengan kolom 'sentimen'
+        counts: {'positive': int, 'negative': int, 'neutral': int}
     Return:
         list of dict: [{'title': str, 'body': str}, ...]
     """
-    counts   = df_items['sentimen'].value_counts()
-    total    = len(df_items)
+    pos = counts.get('positive', 0)
+    neg = counts.get('negative', 0)
+    neu = counts.get('neutral',  0)
+
+    total    = pos + neg + neu
     insights = []
 
     if total == 0:
         return insights
-
-    pos = counts.get('positive', 0)
-    neg = counts.get('negative', 0)
-    neu = counts.get('neutral',  0)
 
     label_map = {
         'positive': 'positif',
@@ -40,8 +43,9 @@ def generate_insight(df_items: pd.DataFrame) -> list:
     }
 
     # Insight 1: sentimen dominan
-    dominant     = counts.idxmax()
-    dominant_pct = round(counts.max() / total * 100, 1)
+    per_label    = {'positive': pos, 'negative': neg, 'neutral': neu}
+    dominant     = max(per_label, key=per_label.get)
+    dominant_pct = round(per_label[dominant] / total * 100, 1)
     insights.append({
         'title': f'Sentimen {label_map[dominant]} mendominasi',
         'body' : (

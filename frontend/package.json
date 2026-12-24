@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tailwindcss -i ./src/input.css -o ../app/static/dist/style.css --minify && node esbuild.config.js",
-    "watch": "tailwindcss -i ./src/input.css -o ../app/static/dist/style.css --watch"
+    "build": "tailwindcss -i ./src/input.css -o ../public/static/dist/style.css --minify && node esbuild.config.js",
+    "watch": "tailwindcss -i ./src/input.css -o ../public/static/dist/style.css --watch"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.0.0",

@@ -63,13 +63,20 @@
         {% else %}Klik tombol untuk memulai preprocessing {{ '{:,}'.format(stats.total) }} data.{% endif %}
       </p>
     </div>
-    <form method="POST" action="{{ url_for('admin.preprocessing_jalankan') }}">
-      <button type="submit" {% if stats.total == 0 %}disabled{% endif %}
-              class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M16 3v4h-4M16 3A8 8 0 1 1 8.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        {% if dataset.sudah_preprocessed %}Jalankan Ulang{% else %}Mulai Preprocessing{% endif %}
+    {% set terpotong = stats.sudah > 0 and stats.belum > 0 %}
+    <div class="flex items-center gap-2.5">
+      {% if terpotong %}
+      <button type="button" class="btn-proses rounded-xl border border-gray-200 px-4 py-3 text-xs font-semibold text-gray-500 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5" data-ulang="1">
+        Ulang dari Awal
       </button>
-    </form>
+      {% endif %}
+      <button type="button" {% if stats.total == 0 %}disabled{% endif %}
+              data-ulang="{{ '0' if terpotong else '1' }}"
+              class="btn-proses inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3 text-sm font-bold text-white shadow-theme-xs transition hover:-translate-y-0.5 hover:bg-brand-600 disabled:translate-y-0 disabled:opacity-50">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none"><path d="M16 3v4h-4M16 3A8 8 0 1 1 8.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {% if terpotong %}Lanjutkan{% elif dataset.sudah_preprocessed %}Jalankan Ulang{% else %}Mulai Preprocessing{% endif %}
+      </button>
+    </div>
   </div>
 
   {% if stats.total > 0 %}
@@ -185,49 +192,68 @@
 {% if dataset %}
 <script>
 (function () {
-  const datasetId    = {{ dataset.id }};
-  const progressBar  = document.getElementById('progressBar');
+  // Server memproses data sepotong demi sepotong. Halaman ini meminta potongan
+  // berikutnya sampai selesai, jadi tab harus tetap terbuka. Bila tertutup,
+  // progres yang sudah ada tidak hilang dan bisa dilanjutkan.
+  const urlReset      = "{{ url_for('admin.preprocessing_jalankan') }}";
+  const urlProses     = "{{ url_for('admin.api_preprocessing_proses', dataset_id=dataset.id) }}";
+  const progressBar   = document.getElementById('progressBar');
   const progressLabel = document.getElementById('progressLabel');
   const progressCount = document.getElementById('progressCount');
   const progressSub   = document.getElementById('progressSub');
-  let pollTimer = null;
+  const tombol        = document.querySelectorAll('.btn-proses');
+  let berjalan = false;
 
-  function stopPolling() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  const jeda = ms => new Promise(r => setTimeout(r, ms));
+
+  async function kirim(url) {
+    const res  = await fetch(url, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+    return data;
   }
 
-  async function poll() {
+  async function jalankan(ulang) {
+    berjalan = true;
+    tombol.forEach(b => b.disabled = true);
+    progressLabel.textContent = 'Memproses...';
+    progressSub.textContent   = 'Jangan tutup halaman ini sampai selesai.';
+
     try {
-      const res  = await fetch(`/admin/api/preprocessing-progress/${datasetId}`);
-      const data = await res.json();
-      if (!progressBar) return;
-      progressBar.style.width   = data.pct + '%';
-      progressCount.textContent = data.sudah + '/' + data.total;
-      if (data.status === 'running') {
+      if (ulang) await kirim(urlReset);
+      let gagal = 0;
+      while (true) {
+        let data;
+        try {
+          data  = await kirim(urlProses);
+          gagal = 0;
+        } catch (e) {
+          if (++gagal >= 3) throw e;
+          await jeda(3000);
+          continue;
+        }
+        progressBar.style.width   = data.pct + '%';
+        progressCount.textContent = data.sudah + '/' + data.total;
         progressLabel.textContent = `Memproses... (${data.pct}%)`;
-        if (progressSub) progressSub.textContent = 'Preprocessing berjalan di background.';
-      } else if (data.status === 'selesai') {
-        progressBar.style.width   = '100%';
-        progressLabel.textContent = '✓ Preprocessing selesai!';
-        if (progressSub) progressSub.textContent = '';
-        stopPolling();
-        setTimeout(() => location.reload(), 1500);
-      } else if (data.status === 'gagal') {
-        if (progressSub) progressSub.textContent = '✗ Gagal: ' + (data.error || '');
-        stopPolling();
+        if (data.status === 'selesai') break;
       }
-    } catch (e) {}
+      progressLabel.textContent = '✓ Preprocessing selesai!';
+      progressSub.textContent   = '';
+      berjalan = false;
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      berjalan = false;
+      progressLabel.textContent = 'Preprocessing terhenti';
+      progressSub.textContent   = '✗ ' + e.message + '. Muat ulang halaman lalu klik Lanjutkan.';
+      tombol.forEach(b => b.disabled = false);
+    }
   }
 
-  (async function init() {
-    try {
-      const res  = await fetch(`/admin/api/preprocessing-progress/${datasetId}`);
-      const data = await res.json();
-      if (data.status === 'running') {
-        pollTimer = setInterval(poll, 2000);
-      }
-    } catch (e) {}
-  })();
+  tombol.forEach(b => b.addEventListener('click', () => jalankan(b.dataset.ulang === '1')));
+
+  window.addEventListener('beforeunload', e => {
+    if (berjalan) { e.preventDefault(); e.returnValue = ''; }
+  });
 })();
 </script>
 {% endif %}
